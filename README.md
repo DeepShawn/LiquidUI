@@ -1,7 +1,7 @@
 > [!IMPORTANT]
 > **LiquidUI has moved into [TesseraUI](https://github.com/DeepShawn/TesseraUI) and is no longer maintained here.**
-> The Glisse source, its tests and its agent skill are now in [`platforms/web/liquid/`](https://github.com/DeepShawn/TesseraUI/tree/HEAD/platforms/web/liquid). TesseraUI builds it into `dist/liquid-ui.js` and `dist/liquid-ui.css`.
-> TesseraUI has three designs: TesseraUI, LiquidUI and a fusion of the two. Switch between them with `Tessera.setDesign('tessera' | 'liquid' | 'fusion')`.
+> Its components are now Vue 3 components, in [`platforms/web/liquid/`](https://github.com/DeepShawn/TesseraUI/tree/HEAD/platforms/web/liquid) with their tests and agent skill, and are built into `dist/liquid-ui.js`. TesseraUI has three designs: TesseraUI, LiquidUI and a fusion of the two.
+> The cross-platform app is now [`apps/tessera`](https://github.com/DeepShawn/TesseraUI/tree/HEAD/apps/tessera): a Vue 3 + Vite frontend with a Tauri 2 (Rust) backend, built for the web, Windows, macOS, Linux, Android, iOS and iPadOS.
 > Open issues and pull requests in TesseraUI. This repository is kept for reference only.
 
 https://github.com/user-attachments/assets/a970f7fb-32fb-4275-9726-012861f1c5cf
