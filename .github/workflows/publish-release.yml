@@ -15,8 +15,8 @@ concurrency:
 env:
   GH_REPO: ${{ github.repository }}
   GH_TOKEN: ${{ github.token }}
-  BUILD_RUN: '46799403418'
-  BUILD_SHA: 690e145a90543c45f767b64d1b228a79294daa65
+  BUILD_RUN: '46800546217'
+  BUILD_SHA: 2e161944acb6a323505a2f7cb8103b2703c6b984
   RELEASE_ID: '465754992'
   RELEASE_TAG: v0.1.0
 
