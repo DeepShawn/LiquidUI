@@ -1,3 +1,6 @@
 node_modules
 dist
 *.tgz
+/src-tauri/gen/
+/src-tauri/icons/
+/src-tauri/target/

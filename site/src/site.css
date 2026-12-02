@@ -137,8 +137,23 @@ code {
 
 /* The site is a window of its own: Glisse's Sidebar beside the page, and
    its Toolbar floating over what scrolls under it. */
-.site {
+.site.lg-sidebar-wrapper {
+  --site-safe-top: env(safe-area-inset-top, 0px);
+  --site-safe-bottom: env(safe-area-inset-bottom, 0px);
   --lg-sidebar-trigger-offset: 24px;
+  width: auto;
+  margin-left: env(safe-area-inset-left, 0px);
+  margin-right: env(safe-area-inset-right, 0px);
+}
+.site.lg-sidebar-wrapper > .lg-sidebar:not([data-side="end"]) {
+  inset-block-start: var(--site-safe-top);
+}
+.site > .lg-sidebar > .lg-sidebar-panel.lg-glass {
+  top: calc(var(--lg-sidebar-inset) + var(--site-safe-top));
+  max-height: calc(100svh - 2 * var(--lg-sidebar-inset) - var(--site-safe-top) - var(--site-safe-bottom));
+}
+.site > .lg-sidebar > .lg-sidebar-bar > .lg-sidebar-trigger {
+  top: calc(var(--lg-sidebar-inset) + 8px + var(--site-safe-top));
 }
 .site-brand {
   display: flex;
@@ -246,7 +261,7 @@ code {
   position: sticky;
   top: 0;
   z-index: 5;
-  padding: 16px 24px 8px;
+  padding: calc(16px + var(--site-safe-top)) 24px 8px;
   padding-inline-start: calc(24px + var(--lg-sidebar-trigger-room));
   color: var(--fg);
   pointer-events: none;
@@ -349,7 +364,7 @@ code {
   max-width: 824px;
   margin-block: 0;
   margin-inline: var(--site-near) var(--site-far);
-  padding: 24px 32px 80px;
+  padding: 24px 32px calc(80px + var(--site-safe-bottom));
 }
 .page h1 {
   margin: 0;
@@ -819,7 +834,7 @@ code {
 
 @media (max-width: 760px) {
   .site-page {
-    padding: 16px 20px 64px;
+    padding: 16px 20px calc(64px + var(--site-safe-bottom));
   }
 }
 
