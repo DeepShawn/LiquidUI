@@ -1,0 +1,103 @@
+name: Publish LiquidUI v0.1.0
+
+on:
+  push:
+    branches: [release/publish-v0.1.0]
+    paths: [.github/workflows/publish-release.yml]
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-liquidui-v0.1.0
+
+env:
+  GH_REPO: ${{ github.repository }}
+  GH_TOKEN: ${{ github.token }}
+  BUILD_RUN: '46799403418'
+  BUILD_SHA: 690e145a90543c45f767b64d1b228a79294daa65
+  RELEASE_ID: '465754992'
+  RELEASE_TAG: v0.1.0
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Verify the main build
+        run: |
+          while true; do
+            run=$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN")
+            jq -e --arg sha "$BUILD_SHA" '.head_sha == $sha and .head_branch == "main" and .event == "push" and .path == ".github/workflows/build.yml"' <<< "$run" >/dev/null
+            if jq -e '.status == "completed"' <<< "$run" >/dev/null; then
+              jq -e '.conclusion == "success"' <<< "$run" >/dev/null
+              break
+            fi
+            sleep 20
+          done
+
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.BUILD_RUN }}
+          pattern: LiquidUI-*
+          path: ${{ runner.temp }}/liquidui-artifacts
+
+      - name: Prepare the release assets
+        run: |
+          python3 - <<'PY'
+          import os
+          import shutil
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          temp = Path(os.environ["RUNNER_TEMP"])
+          artifacts = temp / "liquidui-artifacts"
+          assets = temp / "liquidui-release"
+          assets.mkdir()
+          prefix = f"LiquidUI-{os.environ['RELEASE_TAG']}"
+          web = artifacts / "LiquidUI-web"
+          if not (web / "index.html").is_file() or not (web / "LICENSE.txt").is_file():
+              raise SystemExit("The web artifact must include the site entry point and license")
+          with ZipFile(assets / f"{prefix}-web.zip", "w", ZIP_DEFLATED) as archive:
+              for path in sorted(web.rglob("*")):
+                  if path.is_file():
+                      archive.write(path, path.relative_to(web))
+
+          packages = (
+              ("LiquidUI-Windows-x64", "windows-x64-setup.exe"),
+              ("LiquidUI-macOS-universal", "macos-universal.dmg"),
+              ("LiquidUI-Linux-x64", "linux-amd64.deb"),
+              ("LiquidUI-Android-debug", "android-universal-debug.apk"),
+              ("LiquidUI-iOS-iPadOS-unsigned", "ios-ipados-unsigned.ipa"),
+          )
+          for artifact, filename in packages:
+              matches = [path for path in (artifacts / artifact).rglob(f"*{Path(filename).suffix}") if path.is_file()]
+              if len(matches) != 1:
+                  raise SystemExit(f"Expected one package in {artifact}, found {len(matches)}")
+              shutil.copyfile(matches[0], assets / f"{prefix}-{filename}")
+          PY
+
+      - name: Upload and publish the verified draft
+        run: |
+          release_api="repos/$GH_REPO/releases/$RELEASE_ID"
+          release=$(gh api "$release_api")
+          jq -e --arg tag "$RELEASE_TAG" --arg sha "$BUILD_SHA" '.tag_name == $tag and .target_commitish == $sha' <<< "$release" >/dev/null
+
+          for asset in "$RUNNER_TEMP/liquidui-release/"*; do
+            name=$(basename "$asset")
+            checksum=$(sha256sum "$asset")
+            expected="sha256:${checksum%% *}"
+            digest=$(jq -r --arg name "$name" '.assets[] | select(.name == $name) | .digest' <<< "$release")
+            if [[ -z "$digest" ]]; then
+              jq -e '.draft' <<< "$release" >/dev/null
+              gh release upload "$RELEASE_TAG" "$asset"
+              release=$(gh api "$release_api")
+            fi
+            jq -e --arg name "$name" --arg digest "$expected" '.assets | any(.name == $name and .state == "uploaded" and .digest == $digest)' <<< "$release" >/dev/null
+          done
+
+          if jq -e '.draft' <<< "$release" >/dev/null; then
+            gh release edit "$RELEASE_TAG" --draft=false --latest
+          fi
