@@ -105,14 +105,16 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '16111833'
+          packages: platform-tools platforms;android-37.0 build-tools;37.0.0 ndk;29.0.14206865
+      - run: echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
       - run: rustup update stable
       - run: rustup default stable
       - run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
       - run: npm ci
       - run: npm ci --prefix site
-      - run: |
-          sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0'
-          echo "NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
       - run: npm run tauri -- android init --ci --skip-targets-install
       - run: npm run tauri -- android build --ci --debug --apk --target aarch64 armv7 x86_64
       - uses: actions/upload-artifact@v6
