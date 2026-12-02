@@ -7,11 +7,12 @@ export const usePath = () => useContext(Path);
 
 const trim = (path: string) => path.replace(/\/+$/, "") || "/";
 
-// A fragment keeps native routes on the bundled entry point across WebView engines.
-const routeHref = (path: string) => (isTauri() ? `#${path}` : path);
+// Fragment routes keep Pages and WebViews on the bundled entry point.
+const fragmentRoutes = import.meta.env.MODE === "pages" || isTauri();
+const routeHref = (path: string) => (fragmentRoutes ? `#${path}` : path);
 
 function currentUrl(): URL {
-  if (!isTauri()) return new URL(location.href);
+  if (!fragmentRoutes) return new URL(location.href);
   const route = location.hash.startsWith("#/") ? location.hash.slice(1) : "/";
   return new URL(route, location.href);
 }

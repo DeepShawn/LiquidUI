@@ -4,7 +4,9 @@ https://github.com/user-attachments/assets/a970f7fb-32fb-4275-9726-012861f1c5cf
 
 ## Run LiquidUI
 
-LiquidUI packages the interactive Glisse component showcase for browsers, desktops, phones, and tablets. Install the JavaScript dependencies with Node.js 24 and npm.
+LiquidUI packages the interactive Glisse component showcase for browsers, desktops, phones, and tablets. [Open the Web app](https://deepshawn.github.io/LiquidUI/) · [Download LiquidUI](https://github.com/DeepShawn/LiquidUI/releases)
+
+To build locally, install the JavaScript dependencies with Node.js 24 and npm.
 
 ```sh
 npm ci
@@ -28,7 +30,7 @@ Run `npm run tauri -- android init` or `npm run tauri -- ios init` once on a mac
 
 The Apple builds target macOS 13.3+ and iOS or iPadOS 16.4+. Android targets API 24+ with an up-to-date System WebView. Installing on an iPhone or iPad requires signing with your Apple development team and provisioning profile. [Apple signing instructions](https://v2.tauri.app/distribute/sign/ios/)
 
-GitHub Actions builds the Web assets, desktop installers, debug APK, and unsigned iOS and iPadOS IPA. Download each package from **Artifacts** in its workflow run. [Build LiquidUI](https://github.com/DeepShawn/LiquidUI/actions/workflows/build.yml)
+GitHub Actions builds the Web assets, desktop installers, debug APK, and unsigned iOS and iPadOS IPA. Download development builds from **Artifacts** in the workflow run. [Build LiquidUI](https://github.com/DeepShawn/LiquidUI/actions/workflows/build.yml)
 
 ## Usage
 

@@ -19,6 +19,13 @@ export default defineConfig({
         if (!kept) this.error("The library's styles are missing from the build.");
       },
     },
+    {
+      name: "include-license",
+      apply: "build",
+      generateBundle() {
+        this.emitFile({ type: "asset", fileName: "LICENSE.txt", source: readFileSync(new URL("../LICENSE", import.meta.url), "utf8") });
+      },
+    },
   ],
   resolve: {
     alias: { glisse: fileURLToPath(new URL("../src/index.ts", import.meta.url)) },
