@@ -142,9 +142,10 @@ jobs:
       - run: npm ci --prefix site
       - run: npm run tauri -- ios init --ci --skip-targets-install
       - run: npm run tauri -- ios build --ci --target aarch64 --no-sign
-      - name: Verify iPhone and iPad device families
+      - name: Verify the iPhone and iPad bundle
         run: |
           python3 - <<'PY'
+          import json
           import plistlib
           from pathlib import Path
           from zipfile import ZipFile
@@ -156,6 +157,11 @@ jobs:
               metadata = plistlib.loads(archive.read("Payload/LiquidUI.app/Info.plist"))
           if set(metadata["UIDeviceFamily"]) != {1, 2}:
               raise SystemExit("The app must target iPhone and iPad")
+          config = json.loads(Path("src-tauri/tauri.conf.json").read_text())
+          if metadata["CFBundleShortVersionString"] != config["version"]:
+              raise SystemExit("The IPA has the wrong app version")
+          if metadata["CFBundleVersion"] != config["bundle"]["iOS"]["bundleVersion"]:
+              raise SystemExit("The IPA has the wrong build number")
           PY
       - uses: actions/upload-artifact@v6
         with:
