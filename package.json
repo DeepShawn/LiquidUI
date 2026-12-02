@@ -54,6 +54,10 @@
     "dev": "tsdown --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "web:dev": "npm --prefix site run dev",
+    "web:build": "npm --prefix site run build",
+    "tauri": "tauri",
+    "tauri:icons": "tauri icon site/public/icon-256.png",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "peerDependencies": {
@@ -61,6 +65,7 @@
     "react-dom": ">=18"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "2.13.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.0",

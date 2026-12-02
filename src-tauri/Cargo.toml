@@ -1,0 +1,18 @@
+[package]
+name = "liquidui"
+version = "0.1.0"
+description = "An interactive LiquidUI component showcase"
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "liquidui_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "=2.13.0", features = [] }
+tauri-plugin-clipboard-manager = "=2.5.0"
+tauri-plugin-opener = "=2.7.3"

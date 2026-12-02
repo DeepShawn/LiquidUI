@@ -1,3 +1,5 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useEffect, useRef, useState } from "react";
 import { highlight } from "sugar-high";
 
@@ -8,8 +10,8 @@ export function Code({ children, plain = false }: { children: string; plain?: bo
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = async () => {
     try {
-      // Only a secure page may write to the clipboard.
-      await navigator.clipboard.writeText(source);
+      if (isTauri()) await writeText(source);
+      else await navigator.clipboard.writeText(source);
     } catch {
       return;
     }
