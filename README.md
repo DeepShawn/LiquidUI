@@ -67,6 +67,22 @@ See every component, with live examples and code, at [glisse.kelvinzhang.ca](htt
 npx skills add 0kzh/glisse
 ```
 
+## Theming from a design system
+
+Every colour the glass uses is a `--lg-*` custom property, set on `:root` and switched by `data-theme="light"` or `data-theme="dark"`. A design system can set these on the glass or on any ancestor to make Glisse use its own tokens. For example:
+
+```css
+.my-glass {
+  --lg-glass: var(--brand-surface-glass);
+  --lg-drop: color-mix(in srgb, var(--brand-shadow) 10%, transparent);
+  --lg-foreground: var(--brand-text);
+  --lg-fill: var(--brand-accent);
+  --lg-ring: var(--brand-focus);
+}
+```
+
+[TesseraUI](https://github.com/DeepShawn/TesseraUI) does this. It pins this repository by commit and sets the Glisse variables from its own design tokens. Its navigation bars, tab bars, menus, toasts, popovers, dialogs, sheets and drawers use this glass and keep TesseraUI's layout, corners and interaction. In a TesseraUI page, turn it on with `data-material="liquid-glass"`.
+
 ## Docs site
 
 The docs live in `site/`, and run against the library's source:
