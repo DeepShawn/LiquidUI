@@ -116,12 +116,6 @@ async function capture(name, browser) {
   }
   async function frame(label) {
     const geometry = await page.evaluate(measure);
-    // Recalculate the unchanged scene before comparing its raster. Chromium can
-    // otherwise reuse antialiasing from an earlier damage tile at a moving rim.
-    // The selector matches no fixture nodes. Remove the stylesheet before capture.
-    const redraw = await page.addStyleTag({ content: "#liquidui-parity-unused { color: red; }" });
-    await paint();
-    await redraw.evaluate(element => element.remove());
     await paint();
     const pixels = await paint(true);
     frames.set(label, { pixels, geometry });
