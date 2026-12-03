@@ -72,6 +72,24 @@ async function capture(name, browser) {
   const errors = [];
   page.on("pageerror", error => { errors.push(error.message); console.error(name, error); });
   const cdp = await page.context().newCDPSession(page);
+  // Flush the compositor explicitly. Headless Shell exposes the full frame API.
+  await cdp.send("Performance.enable");
+  const { metrics } = await cdp.send("Performance.getMetrics");
+  const origin = Math.ceil(metrics.find(metric => metric.name === "Timestamp").value * 1000);
+  let elapsed = 0;
+  const headlessFrames = await cdp.send("HeadlessExperimental.beginFrame", { frameTimeTicks: origin }).then(() => true, () => false);
+  async function paint(screenshot = false) {
+    if (headlessFrames) {
+      const { screenshotData } = await cdp.send("HeadlessExperimental.beginFrame", {
+        frameTimeTicks: origin + elapsed, interval: 16,
+        ...(screenshot ? { screenshot: { format: "png" } } : {}),
+      });
+      if (screenshot) return Buffer.from(screenshotData, "base64");
+    } else {
+      const { data } = await cdp.send("Page.captureScreenshot", { format: "png", fromSurface: true });
+      if (screenshot) return Buffer.from(data, "base64");
+    }
+  }
   await cdp.send("Animation.enable");
   await cdp.send("Animation.setPlaybackRate", { playbackRate: 0 });
   await page.addInitScript(installClock);
@@ -90,12 +108,22 @@ async function capture(name, browser) {
   console.log(name, renderer ?? "CSS/SVG fallback");
   const frames = new Map();
   async function advance(ms) {
-    await page.evaluate(ms => window.advance(ms), ms);
+    for (let i = 0; i < ms; i += 16) {
+      elapsed += 16;
+      await page.evaluate(() => window.advance(16));
+      await paint();
+    }
   }
   async function frame(label) {
     const geometry = await page.evaluate(measure);
-    const shot = await cdp.send("Page.captureScreenshot", { format: "png", fromSurface: true });
-    const pixels = Buffer.from(shot.data, "base64");
+    // Recalculate the unchanged scene before comparing its raster. Chromium can
+    // otherwise reuse antialiasing from an earlier damage tile at a moving rim.
+    // The selector matches no fixture nodes. Remove the stylesheet before capture.
+    const redraw = await page.addStyleTag({ content: "#liquidui-parity-unused { color: red; }" });
+    await paint();
+    await redraw.evaluate(element => element.remove());
+    await paint();
+    const pixels = await paint(true);
     frames.set(label, { pixels, geometry });
     console.log(name, label);
   }
@@ -103,6 +131,7 @@ async function capture(name, browser) {
     const rect = await page.locator(selector).boundingBox();
     assert(rect, selector + " must be visible");
     await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    await paint();
   }
   await advance(960);
   await frame("rest");
@@ -145,6 +174,8 @@ async function capture(name, browser) {
   await advance(640);
   await point('.lg-menu > button');
   await page.mouse.down();
+  await advance(32);
+  await paint();
   await page.mouse.up();
   await advance(32);
   await frame("menu-open-32");
@@ -195,7 +226,9 @@ try {
     executablePath: process.env.CHROMIUM_PATH || undefined,
     args: [
       ...(noWebGL ? ["--disable-webgl"] : ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]),
-      "--force-color-profile=srgb", "--disable-gpu-rasterization", "--disable-skia-runtime-opts",
+      "--force-color-profile=srgb", "--disable-partial-raster", "--disable-gpu-compositing", "--disable-gpu-rasterization", "--disable-skia-runtime-opts",
+      "--enable-begin-frame-control", "--deterministic-mode", "--run-all-compositor-stages-before-draw",
+      "--disable-threaded-animation", "--disable-threaded-scrolling",
     ],
   });
   const reference = await capture("react", browser);

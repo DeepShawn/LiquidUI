@@ -35,7 +35,10 @@ jobs:
       - run: npm run build
       - run: npm run build --prefix vue
       - run: npm exec --prefix parity -- playwright install --with-deps chromium
-      - run: npm test --prefix parity
+      - name: Compare synchronized frames with and without WebGL
+        run: |
+          npm test --prefix parity
+          npm test --prefix parity -- --no-webgl
         env:
           TMPDIR: ${{ runner.temp }}
       - uses: actions/upload-artifact@v6

@@ -27,7 +27,10 @@ export function installClock() {
   window.cancelIdleCallback = window.clearTimeout;
   function seekCSS() {
     for (const animation of document.getAnimations()) {
-      if (!cssStarts.has(animation)) cssStarts.set(animation, now);
+      if (!cssStarts.has(animation)) {
+        cssStarts.set(animation, now);
+        animation.pause();
+      }
       animation.currentTime = now - cssStarts.get(animation);
     }
   }

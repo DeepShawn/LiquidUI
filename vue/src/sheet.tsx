@@ -547,7 +547,7 @@ export const Sheet = /* @__PURE__ */ forwardRef<SheetProps, HTMLDialogElement>("
       aria-labelledby={title != null && shown && props["aria-label"] === undefined ? titleId : undefined}
       {...props}
     >
-      {(shown || ahead) && (
+      {shown || ahead ? (
         <Panel
           key={shown ? "shown" : "ahead"}
           dialog={ref}
@@ -563,9 +563,9 @@ export const Sheet = /* @__PURE__ */ forwardRef<SheetProps, HTMLDialogElement>("
           closeButton={closeButton}
           action={shown ? action : null}
         >
-          {shown && children}
+          {shown ? children : null}
         </Panel>
-      )}
+      ) : null}
     </dialog>
   );
 });

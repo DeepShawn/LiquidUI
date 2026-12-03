@@ -30,7 +30,7 @@ async function drag(step: number, moves: number) {
 test("closed, it holds nothing and isn't shown", async () => {
   await render(<Sheet aria-label="Share">Photos</Sheet>);
   expect(dialog().open).toBe(false);
-  expect(screen.queryByText("Photos")).toBeNull();
+  expect(dialog().textContent).toBe("");
 });
 
 test("open, it's a modal dialog with what it holds, and the page behind doesn't scroll", async () => {
