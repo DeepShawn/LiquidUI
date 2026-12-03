@@ -99,7 +99,8 @@ function Introduction() {
 
 function Installation() {
   return (
-    <Page title="Installation" lead="Install the package and use the components. Their styles come with them.">
+    <Page title="Installation" lead="Choose the LiquidUI package for your framework. Both editions include the component styles.">
+      <h2>React</h2>
       <Code plain>npm install glisse</Code>
       <Code>{`import { Button, Switch } from "glisse";
 
@@ -112,6 +113,12 @@ export function Settings() {
   );
 }`}</Code>
       <p>Requires React 18 or later. Works with any bundler and with server rendering.</p>
+      <h2>Vue 3</h2>
+      <p>
+        Import components from <code>@liquidui/vue</code> in your single-file components.{" "}
+        <a href="https://github.com/DeepShawn/LiquidUI/tree/HEAD/vue">Vue installation guide</a>
+        {import.meta.env.MODE === "pages" && <> · <a href={`${import.meta.env.BASE_URL}vue/`}>Interactive Vue example</a></>}
+      </p>
       <h2>Dark mode</h2>
       <p>
         Glass follows the system's appearance. To set it yourself, put <code>data-theme="light"</code> or{" "}

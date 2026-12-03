@@ -1,0 +1,11 @@
+{
+  "name": "liquidui-rendering-parity",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node compare.mjs" },
+  "devDependencies": {
+    "esbuild": "^0.28.0",
+    "playwright": "^1.65.2",
+    "pngjs": "^7.0.0"
+  }
+}
