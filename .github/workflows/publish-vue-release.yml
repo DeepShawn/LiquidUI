@@ -1,0 +1,78 @@
+name: Upload LiquidUI for Vue 1.0.2 release assets
+
+on:
+  push:
+    branches: [release/publish-vue-v1.0.2]
+    paths: [.github/workflows/publish-vue-release.yml]
+
+permissions:
+  actions: read
+  contents: write
+
+env:
+  GH_REPO: ${{ github.repository }}
+  GH_TOKEN: ${{ github.token }}
+  RELEASE_ID: '467733451'
+  RELEASE_SHA: 090f183fa66b402f2f81c982d01dfd476d49f16e
+  RELEASE_TAG: vue-v1.0.2
+  BUILD_RUN: '47108775201'
+  PAGES_RUN: '47108775184'
+
+jobs:
+  upload:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify the draft and source runs
+        run: |
+          gh api "repos/$GH_REPO/releases/$RELEASE_ID" | jq -e --arg tag "$RELEASE_TAG" --arg sha "$RELEASE_SHA" '.draft and .tag_name == $tag and .target_commitish == $sha'
+          for run in "$BUILD_RUN" "$PAGES_RUN"; do
+            gh api "repos/$GH_REPO/actions/runs/$run" | jq -e --arg sha "$RELEASE_SHA" '.head_sha == $sha and .head_branch == "main" and .event == "push"'
+          done
+
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.BUILD_RUN }}
+          name: LiquidUI-vue
+          path: release-assets
+
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.PAGES_RUN }}
+          name: github-pages
+          path: pages-build
+
+      - name: Package the deployed Vue showcase
+        run: |
+          python3 - <<'PY'
+          import json
+          import tarfile
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile, ZIP_DEFLATED
+
+          assets = Path("release-assets")
+          with tarfile.open(assets / "liquidui-vue-1.0.2.tgz") as package:
+              manifest = json.load(package.extractfile("package/package.json"))
+              assert (manifest["name"], manifest["version"]) == ("@liquidui/vue", "1.0.2")
+
+          with tarfile.open("pages-build/artifact.tar") as pages, ZipFile(assets / "LiquidUI-vue-1.0.2-web.zip", "w", ZIP_DEFLATED) as site:
+              for member in sorted(pages.getmembers(), key=lambda m: m.name):
+                  path = PurePosixPath(member.name)
+                  if member.isfile() and path.parts[:1] == ("vue",) and ".." not in path.parts:
+                      site.writestr(str(path.relative_to("vue")), pages.extractfile(member).read())
+              assert {"index.html", "LICENSE.txt"} <= set(site.namelist())
+          PY
+
+      - name: Upload verified assets to the draft
+        run: |
+          for file in release-assets/liquidui-vue-1.0.2.tgz release-assets/LiquidUI-vue-1.0.2-web.zip; do
+            name=$(basename "$file")
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            api="repos/$GH_REPO/releases/$RELEASE_ID"
+            if ! gh api "$api" | jq -e --arg name "$name" '.assets | any(.name == $name)' >/dev/null; then
+              gh release upload "$RELEASE_TAG" "$file"
+            fi
+            gh api "$api" | jq -e --arg name "$name" --arg digest "$digest" '.assets | any(.name == $name and .state == "uploaded" and .digest == $digest)'
+          done
