@@ -1,14 +1,19 @@
-> [!IMPORTANT]
-> **LiquidUI has moved into [TesseraUI](https://github.com/DeepShawn/TesseraUI) and is no longer maintained here.**
-> Its components are now Vue 3 components, in [`platforms/web/liquid/`](https://github.com/DeepShawn/TesseraUI/tree/HEAD/platforms/web/liquid) with their tests and agent skill, and are built into `dist/liquid-ui.js`. TesseraUI has three designs: TesseraUI, LiquidUI and a fusion of the two.
-> The cross-platform app is now [`apps/tessera`](https://github.com/DeepShawn/TesseraUI/tree/HEAD/apps/tessera): a Vue 3 + Vite frontend with a Tauri 2 (Rust) backend, built for the web, Windows, macOS, Linux, Android, iOS and iPadOS.
-> Open issues and pull requests in TesseraUI. This repository is kept for reference only.
+# LiquidUI
+
+Choose the Liquid Glass components for your framework. Each edition has its own package and dependencies.
+
+| Framework | Package | Get started |
+| --- | --- | --- |
+| React 18+ | `glisse` | [Install from npm](#react-usage) · [React showcase](https://deepshawn.github.io/LiquidUI/) |
+| Vue 3.5+ | `@liquidui/vue` | [Install from this repository](./vue/README.md) · [Vue showcase](https://deepshawn.github.io/LiquidUI/vue/) |
+
+The Vue edition comes from [TesseraUI's LiquidUI port](https://github.com/DeepShawn/TesseraUI/tree/HEAD/platforms/web/liquid). Development of the wider cross-platform app continues in [TesseraUI](https://github.com/DeepShawn/TesseraUI/tree/HEAD/apps/tessera).
 
 https://github.com/user-attachments/assets/a970f7fb-32fb-4275-9726-012861f1c5cf
 
 [Glisse](https://glisse.kelvinzhang.ca) is a faithful implementation of Apple's Liquid Glass for the web.
 
-## Run LiquidUI
+## Run the React showcase
 
 LiquidUI packages the interactive Glisse component showcase for browsers, desktops, phones, and tablets. [Open the Web app](https://deepshawn.github.io/LiquidUI/) · [Download LiquidUI](https://github.com/DeepShawn/LiquidUI/releases)
 
@@ -38,7 +43,7 @@ The Apple builds target macOS 13.3+ and iOS or iPadOS 16.4+. Android targets API
 
 GitHub Actions builds the Web assets, desktop installers, debug APK, and unsigned iOS and iPadOS IPA. Download development builds from **Artifacts** in the workflow run. [Build LiquidUI](https://github.com/DeepShawn/LiquidUI/actions/workflows/build.yml)
 
-## Usage
+## React usage
 
 Glisse is on [npm](https://www.npmjs.com/package/glisse). To start using the library, install it in your project:
 

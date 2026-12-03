@@ -31,6 +31,7 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             site/package-lock.json
+            vue/package-lock.json
       - run: npm ci
       - run: npm ci --prefix site
       - name: Build the Pages site
@@ -40,6 +41,12 @@ jobs:
         run: |
           export VITE_CANONICAL_URL="${PAGES_SITE_URL%/}/"
           npm --prefix site run build -- --mode pages --base "${PAGES_BASE_PATH%/}/"
+      - name: Build the Vue example under /vue/
+        run: |
+          npm ci --prefix vue
+          npm run build --prefix vue
+          npm run example:build --prefix vue
+          mv vue/example/dist site/dist/vue
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site/dist

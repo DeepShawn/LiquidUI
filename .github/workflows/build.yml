@@ -14,6 +14,63 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  parity:
+    name: React and Vue rendering parity
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            vue/package-lock.json
+            parity/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix vue
+      - run: npm ci --prefix parity
+      - run: npm run build
+      - run: npm run build --prefix vue
+      - run: npm exec --prefix parity -- playwright install --with-deps chromium
+      - run: npm test --prefix parity
+        env:
+          TMPDIR: ${{ runner.temp }}
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: Rendering-differences
+          path: ${{ runner.temp }}/liquidui-parity-*/*
+          if-no-files-found: ignore
+
+  vue:
+    name: Vue library and example
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: vue
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: vue/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm pack
+      - run: npm run example:build
+      - uses: actions/upload-artifact@v6
+        with:
+          name: LiquidUI-vue
+          path: vue/*.tgz
+          if-no-files-found: error
+
   web:
     runs-on: ubuntu-24.04
     steps:

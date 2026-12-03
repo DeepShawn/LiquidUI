@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Glisse — Liquid Glass for Vue</title>
+    <meta name="description" content="A faithful implementation of Apple's Liquid Glass for the web, as Vue components." />
+    <link rel="icon" type="image/png" sizes="32x32" href="../../site/public/icon-32.png" />
+    <link rel="apple-touch-icon" href="../../site/public/apple-touch-icon.png" />
+    <link rel="preload" as="image" type="image/webp" href="../../site/src/backdrops/ventura.webp" />
+    <link rel="preload" as="image" type="image/webp" href="../../site/src/backdrops/sonoma.webp" />
+    <link rel="preload" as="image" type="image/webp" href="../../site/src/backdrops/ipad.webp" />
+    <link rel="preload" as="image" type="image/webp" href="../../site/src/backdrops/sky.webp" />
+    <script>
+      try {
+        const theme = localStorage.getItem("glisse-theme");
+        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
