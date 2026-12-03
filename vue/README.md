@@ -4,21 +4,11 @@
 
 ## Install in a Vue app
 
-From the root of a LiquidUI checkout, use Node.js 24 and npm to create the installable package.
+In your Vue 3.5 app, install the release tarball.
 
 ```sh
-cd vue
-npm ci
-npm pack
+npm install https://github.com/DeepShawn/LiquidUI/releases/download/vue-v1.0.2/liquidui-vue-1.0.2.tgz
 ```
-
-In your Vue app, install the resulting tarball using its path on your machine.
-
-```sh
-npm install /path/to/LiquidUI/vue/liquidui-vue-1.0.2.tgz
-```
-
-You can also download the **LiquidUI-vue** artifact from a successful [Build LiquidUI](https://github.com/DeepShawn/LiquidUI/actions/workflows/build.yml) run and install the tarball inside it.
 
 ```vue
 <script setup lang="ts">
@@ -36,6 +26,24 @@ const wifi = ref(true)
 ```
 
 The package inserts its styles when imported in the browser. To include the stylesheet in server-rendered HTML, import `@liquidui/vue/styles.css` in your app's stylesheet entry.
+
+### Build the package from source
+
+From the root of a LiquidUI checkout, use Node.js 24 and npm to create the installable package.
+
+```sh
+cd vue
+npm ci
+npm pack
+```
+
+In your Vue app, install the resulting tarball using its path on your machine.
+
+```sh
+npm install /path/to/LiquidUI/vue/liquidui-vue-1.0.2.tgz
+```
+
+You can also download the **LiquidUI-vue** artifact from a successful [Build LiquidUI](https://github.com/DeepShawn/LiquidUI/actions/workflows/build.yml) run and install the tarball inside it.
 
 ## Bind controls
 

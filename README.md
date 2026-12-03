@@ -5,7 +5,7 @@ Choose the Liquid Glass components for your framework. Each edition has its own 
 | Framework | Package | Get started |
 | --- | --- | --- |
 | React 18+ | `glisse` | [Install from npm](#react-usage) · [React showcase](https://deepshawn.github.io/LiquidUI/) |
-| Vue 3.5+ | `@liquidui/vue` | [Install from this repository](./vue/README.md) · [Vue showcase](https://deepshawn.github.io/LiquidUI/vue/) |
+| Vue 3.5+ | `@liquidui/vue` | [Install the Vue package](./vue/README.md#install-in-a-vue-app) · [Vue showcase](https://deepshawn.github.io/LiquidUI/vue/) |
 
 The Vue edition comes from [TesseraUI's LiquidUI port](https://github.com/DeepShawn/TesseraUI/tree/HEAD/platforms/web/liquid). Development of the wider cross-platform app continues in [TesseraUI](https://github.com/DeepShawn/TesseraUI/tree/HEAD/apps/tessera).
 
