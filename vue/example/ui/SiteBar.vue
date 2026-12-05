@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, h, onMounted, onUnmounted, ref, watch } from "vue";
 import { Toolbar, ToolbarTitle, type ToolbarEntry } from "@liquidui/vue";
-import { version } from "../../package.json";
+import { useVersion } from "../version";
 import { path } from "../router";
 import { Symbol as DocSymbol } from "./symbol";
 
 const props = defineProps<{ title: string }>();
+const version = useVersion();
 const scheme = matchMedia("(prefers-color-scheme: dark)");
 const theme = ref(document.documentElement.dataset.theme || (scheme.matches ? "dark" : "light"));
 function followSystem() {
@@ -63,8 +64,8 @@ const items = computed<ToolbarEntry[]>(() => [
   "spacer",
   [
     {
-      label: `LiquidUI for Vue ${version}`,
-      icon: h("span", { class: "site-package" }, [h(DocSymbol, { name: "package" }), version]),
+      label: "Install LiquidUI for Vue",
+      icon: h("span", { class: "site-package" }, [h(DocSymbol, { name: "package" }), version.value]),
       href: "#/docs/installation",
     },
     {

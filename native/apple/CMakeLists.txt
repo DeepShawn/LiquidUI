@@ -1,4 +1,7 @@
 add_executable(LiquidUI MACOSX_BUNDLE main.mm)
+set(notices "${CMAKE_CURRENT_SOURCE_DIR}/../../LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts/OFL.txt")
+target_sources(LiquidUI PRIVATE ${notices})
+set_source_files_properties(${notices} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
 set_target_properties(LiquidUI PROPERTIES
   OBJCXX_STANDARD 20
   OBJCXX_STANDARD_REQUIRED ON

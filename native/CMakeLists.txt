@@ -20,7 +20,8 @@ file(GLOB font_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts
 add_custom_command(
   OUTPUT "${asset_source}"
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare-assets.py" "${asset_source}"
-  DEPENDS tools/prepare-assets.py assets/showcase.json core/demos.cpp ${wallpaper_files} ${font_files}
+  DEPENDS tools/prepare-assets.py assets/showcase.json assets/icons.json assets/icons.png
+          assets/wordmark-light.png assets/wordmark-dark.png core/demos.cpp ${wallpaper_files} ${font_files}
   VERBATIM
 )
 add_library(liquidui_core STATIC

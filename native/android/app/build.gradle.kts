@@ -2,6 +2,11 @@ plugins {
     id("com.android.application")
 }
 
+val notices = tasks.register<Copy>("copyLiquidUINotices") {
+    from("../../../LICENSE", "../../assets/fonts/OFL.txt")
+    into(layout.buildDirectory.dir("liquidui-notices"))
+}
+
 android {
     namespace = "io.github.deepshawn.liquidui"
     compileSdk = 36
@@ -29,4 +34,6 @@ android {
             version = "3.22.1"
         }
     }
+
+    sourceSets["main"].assets.srcDir(notices)
 }

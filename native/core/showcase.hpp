@@ -37,6 +37,9 @@ struct Demo {
     int scene;
     bool code = false;
     bool copied = false;
+    int pressedItem = -1;
+    Action pressedAction = Action::Press;
+    bool pressedByTouch = false;
     bool check[3] = {false, false, false};
     int selection = 0;
     int count = 3;
@@ -112,6 +115,7 @@ private:
     bool touching = false;
     float touchX = 0, touchY = 0, previousY = 0;
     double downAt = 0;
+    double repeatedAt = 0;
     float scroll = 0, scrollLimit = 0, navScroll = 0, navLimit = 0;
     float previewScroll = 0;
     bool wide = true, sidebarOpen = true, mobileOpen = false;

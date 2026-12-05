@@ -38,6 +38,11 @@ struct Page {
 
 extern const Blob wallpapers[4];
 extern const Blob fonts[4];
+extern const Blob glyphAtlas;
+extern const Blob wordmarks[2];
+extern const char* const glyphNames[];
+extern const char* const pageGlyphs[];
+extern const int glyphCount;
 extern const Page pages[];
 extern const int pageCount;
 

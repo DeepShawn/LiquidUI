@@ -21,7 +21,7 @@ import {
   type ReactElement,
   type ReactNode, bind, component, px } from "./internal/hooks";
 import { createPortal, flushSync } from "./internal/hooks";
-import { h, inject, mergeProps } from "vue";
+import { h, inject, mergeProps, type Component } from "vue";
 
 import { Button, type ButtonProps } from "./button";
 import { useControllable } from "./internal/controllable";
@@ -569,7 +569,9 @@ function slot(render: ReactElement | undefined, props: Record<string, unknown>, 
       merged[name] = mergeProps({ [name]: theirs[name] }, { [name]: ours[name] })[name];
     }
   }
-  return h(element.type as string, merged, (present(children) ? children : childrenOf(element)) as never);
+  const content = present(children) ? children : childrenOf(element);
+  if (typeof element.type === "string") return h(element.type, merged, content as never);
+  return h(element.type as Component, merged, { default: () => content });
 }
 
 interface Row {

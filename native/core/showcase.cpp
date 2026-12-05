@@ -209,17 +209,25 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
         scrollGesture = false;
         touchX = x; touchY = y; previousY = y;
         downAt = now;
+        repeatedAt = now + .43;
         keyboardFocus = false;
         if (!pressed) editor.reset();
-        if (pressed && pressed->demo >= 0) demos[pressed->demo].lift.to(1, reduced);
+        if (pressed && pressed->demo >= 0) {
+            auto& demo = demos[pressed->demo];
+            demo.pressedAction = pressed->action;
+            demo.pressedItem = pressed->item;
+            demo.pressedByTouch = touch;
+            demo.lift.to(1, reduced);
+        }
         return;
     }
 
     if (event == LUI_MOVE) {
         if (!pressed && !touching) return;
         const float dy = y - previousY, dx = x - touchX;
+        const bool horizontal = std::abs(dx) > 6 && std::abs(dx) > std::abs(y - touchY);
         const bool gesture = pressed && (pressed->action == Action::Lens || pressed->action == Action::Slider ||
-            (pressed->action == Action::Toggle && std::abs(dx) > 6 && std::abs(dx) > std::abs(y - touchY)));
+            ((pressed->action == Action::Toggle || pressed->action == Action::Segment) && horizontal));
         if (gesture && !scrollGesture) {
             auto& state = demos[pressed->demo];
             if (pressed->action == Action::Slider) adjust(*pressed, (x - pressed->box.x - 16) / std::max(1.f, pressed->box.w - 32));
@@ -230,6 +238,10 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
             }
             if (pressed->action == Action::Toggle && pressed->item == 0) {
                 state.position.to(std::clamp((x - pressed->box.x - 16) / (pressed->box.w - 32), 0.f, 1.f), true);
+            }
+            if (pressed->action == Action::Segment && hovered != hits.rend() &&
+                hovered->action == Action::Segment && hovered->demo == pressed->demo) {
+                state.pick.to(hovered->item, reduced);
             }
         } else if (touching && (scrollGesture || (std::abs(y - touchY) > 6 && std::abs(y - touchY) >= std::abs(dx)))) {
             scrollGesture = true;
@@ -256,7 +268,12 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
                 auto& state = demos[held.demo];
                 state.check[0] = state.position.value >= .5;
                 state.position.to(state.check[0], reduced);
-            } else if (held.action == Action::Slider || (held.action != Action::Context && held.box.contains(x, y))) {
+            } else if (held.action == Action::Segment && hovered != hits.rend() &&
+                       hovered->action == Action::Segment && hovered->demo == held.demo) {
+                focus = *hovered;
+                activate(*hovered, x, y);
+            } else if ((held.action == Action::Slider || (held.action != Action::Context && held.box.contains(x, y))) &&
+                       (held.action != Action::Step || repeatedAt <= downAt + .43)) {
                 focus = held;
                 activate(held, x, y);
             } else if (touch && held.action == Action::Context && now - downAt >= longPress) {
@@ -395,7 +412,7 @@ void Showcase::navigation(float amount, bool mobile) {
     const auto p = palette(dark());
     const auto view = paint.bounds();
     const float x = 8 - (sidebarWidth + 8) * (1 - amount);
-    const Rect panel{x, 8, sidebarWidth - 16, view.h - 16};
+    const Rect panel{x, 8, sidebarWidth - 8, view.h - 16};
     navPanel = panel;
     if (mobile) {
         paint.fill(view, 0, rgb(0, .22f * amount));
@@ -403,15 +420,16 @@ void Showcase::navigation(float amount, bool mobile) {
         hit(Action::Sidebar, -1, 0, view, "Hide navigation");
     }
     paint.glass(panel, 24, (dark() ? rgb(0x2f2e2d, .62f) : rgb(0xecebea, .60f)), 10, 12, 1, .5f, 1, .42f);
-    paint.outline(panel, 24, 1, dark() ? p.edge : rgb(0, .16f));
-    paint.text("Glisse", panel.x + 14, 37, 23, p.foreground, Semibold);
+    paint.wordmark(dark(), {panel.x + 18, 23, 66, 22});
     paint.text("1.0.2", panel.x + 92, 36, 11, p.muted);
     button({panel.right() - 46, 15, 33, 34}, "☰", Action::Sidebar, -1);
-    input({panel.x + 10, 54, panel.w - 20, 34}, "Find a page", search, -1, 0, true);
-    const auto rows = Rect{panel.x + 7, 96, panel.w - 14, std::max(0.f, panel.h - 126)};
+    input({panel.x + 10, 59, panel.w - 20, 41}, "Search", search, -1, 0, true);
+    const auto rows = Rect{panel.x + 9, 106, panel.w - 18, std::max(0.f, panel.h - 126)};
     const auto held = paint.clip(rows);
     float y = rows.y - navScroll;
-    const auto term = lowercase(search);
+    const auto first = search.find_first_not_of(" \t\r\n");
+    const auto endOfQuery = search.find_last_not_of(" \t\r\n");
+    const auto term = first == std::string::npos ? std::string{} : lowercase(std::string_view(search).substr(first, endOfQuery - first + 1));
     bool found = false;
     for (const auto& range : {std::pair{0, 4}, std::pair{4, pageCount - 1}}) {
         const auto [start, end] = range;
@@ -426,7 +444,7 @@ void Showcase::navigation(float amount, bool mobile) {
             const Rect row{rows.x, y, rows.w, 30};
             if (i == page) paint.fill(row, 8, p.selected);
             const Rect glyph{row.x + 8, row.cy() - 8, 16, 16};
-            icon(i == 0 ? "library" : i == 4 ? "home" : "☰", glyph, p.foreground);
+            icon(pageGlyphs[i], glyph, p.fill);
             paint.text(pages[i].title, row.x + 33, row.cy() + 4.4f, 13, p.foreground, i == page ? Medium : Regular);
             hit(Action::Page, -1, i, row, pages[i].title);
             y += 32;
@@ -454,10 +472,10 @@ void Showcase::toolbar(float column, float width, float top) {
     const Rect group{paint.bounds().w - 180, 15, 156, 34};
     paint.glass(group, 17, p.glass, 3.0f, 6, .9f, .55f, 1, .35f);
     paint.outline(group, 17, .7f, p.edge);
-    icon("library", {group.x + 10, group.cy() - 8, 16, 16}, p.foreground);
+    icon("package", {group.x + 10, group.cy() - 8, 16, 16}, p.foreground);
     paint.text("1.0.2", group.x + 31, group.cy() + 4, 12, p.foreground, Medium);
     hit(Action::Package, -1, 0, {group.x, group.y, 71, group.h}, "Glisse package");
-    icon("⋯", {group.x + 78, group.cy() - 8, 16, 16}, p.foreground);
+    icon("github", {group.x + 78, group.cy() - 8, 16, 16}, p.foreground);
     hit(Action::Project, -1, 0, {group.x + 71, group.y, 36, group.h}, "GitHub");
     icon("◐", {group.right() - 29, group.cy() - 9, 18, 18}, p.foreground);
     hit(Action::Theme, -1, 0, {group.right() - 45, group.y, 45, group.h}, dark() ? "Use the light theme" : "Use the dark theme");
@@ -513,8 +531,7 @@ float Showcase::preview(int index, float x, float y, float width) {
     if (hasLens(demo)) y = introControls(index, x, y, width);
     const Rect bar{x, y, width, 44};
     paint.fill(bar, 0, p.background);
-    paint.outline(bar, 0, 1, p.line);
-    segments({x + 8, y + 7, 164, 30}, index, Action::Tab, demo.code ? 1 : 0, {"Preview", "Code"});
+    segments({x + 8, y + 7, 168, 30}, index, Action::Tab, demo.code ? 1 : 0, {"Preview", "Code"});
     if (demo.code) return codeBlock(spec.code, index, x, bar.bottom(), width) + 28;
     if (!spec.window && (spec.excludedScenes & 15u) != 15) {
         float left = bar.right() - 15;
@@ -549,7 +566,9 @@ float Showcase::preview(int index, float x, float y, float width) {
     if (paint.clipping().w > 0 && paint.clipping().h > 0) drawDemo(index, stage);
     inStage = dark();
     paint.restore(previous);
-    paint.outline({x, bar.bottom(), width, stage.h}, 0, 1, p.line);
+    const Rect figure{x, y, width, 44 + stage.h};
+    paint.outside(figure, 14, p.background);
+    paint.outline(figure, 14, 1, p.line);
     return stage.bottom() + 28;
 }
 
@@ -617,13 +636,28 @@ void Showcase::draw(int pixelWidth, int pixelHeight, float scale, double time) {
     sidebarAmount.to((wide ? sidebarOpen : mobileOpen) ? 1 : 0, prior != wide || reduced);
     moving |= sidebarAmount.step(elapsed, sidebarAmount.target ? 330 : 420, sidebarAmount.target ? 38 : 43);
 
-    if (pressed && pressed->action == Action::Context && touching && !scrollGesture && now - downAt >= longPress) {
-        activate(*pressed, touchX, touchY);
-        pressed.reset();
+    if (pressed && !scrollGesture) {
+        const auto held = *pressed;
+        if (held.action == Action::Context && touching) {
+            if (now - downAt >= longPress) {
+                activate(held, touchX, touchY);
+                pressed.reset();
+            } else moving = true;
+        } else if (held.action == Action::Step) {
+            if (now >= repeatedAt) {
+                activate(held, touchX, touchY);
+                repeatedAt = now + .08;
+            }
+            moving = true;
+        }
     }
-    if (pressed && pressed->action == Action::Context && touching) moving = true;
     for (auto& demo : demos) {
-        moving |= demo.lift.step(elapsed, 2000, 80);
+        const bool pressingGlass = demo.pressedAction == Action::Press || demo.pressedAction == Action::Open;
+        const double stiffness = pressingGlass ?
+            (demo.pressedByTouch ? (demo.lift.target ? 515 : 250) : (demo.lift.target ? 417.6 : 230)) : 2000;
+        const double damping = pressingGlass ?
+            (demo.pressedByTouch ? (demo.lift.target ? 27.3 : 11.8) : (demo.lift.target ? 29.2 : 23.7)) : 80;
+        moving |= demo.lift.step(elapsed, stiffness, damping);
         moving |= demo.position.step(elapsed, 1000, 80);
         moving |= demo.pick.step(elapsed, 1024, 58.9);
         if (demo.copied && now >= demo.loadingUntil) demo.copied = false;

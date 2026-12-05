@@ -16,6 +16,7 @@ concurrency:
 jobs:
   parity:
     name: React and Vue rendering parity
+    needs: [web, vue]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -35,6 +36,15 @@ jobs:
       - run: npm run build
       - run: npm run build --prefix vue
       - run: npm exec --prefix parity -- playwright install --with-deps chromium
+      - uses: actions/download-artifact@v8
+        with:
+          name: LiquidUI-web
+          path: site/dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: LiquidUI-vue-web
+          path: vue/example/dist
+      - run: npm run test:showcase --prefix parity
       - name: Compare synchronized frames with and without WebGL
         run: |
           npm test --prefix parity
@@ -72,6 +82,11 @@ jobs:
         with:
           name: LiquidUI-vue
           path: vue/*.tgz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: LiquidUI-vue-web
+          path: vue/example/dist/
           if-no-files-found: error
 
   web:

@@ -49,13 +49,18 @@ public:
     void center(std::string_view value, Rect rect, float size, Color color, Face face = Regular);
     void fill(Rect rect, float radius, Color color);
     void outline(Rect rect, float radius, float thickness, Color color);
+    void outside(Rect rect, float radius, Color background);
+    void shadow(Rect rect, float radius, float blur, Color color);
     void line(float x1, float y1, float x2, float y2, float thickness, Color color);
     void wallpaper(int scene, Rect area, float radius = 0);
+    bool symbol(std::string_view name, Rect rect, Color color);
+    void wordmark(bool dark, Rect rect);
     void glass(Rect rect, float radius, Color tint, float blur = 3, float depth = 9,
                float bend = 1.05f, float split = 0.6f, float zoom = 1,
                float shine = 0.36f, float saturation = 1.35f, float backdropScale = 1);
 
 private:
+    void sprite(const unsigned char* source, int stride, Rect crop, Rect rect, Color color, bool tint);
     void blend(int x, int y, Color color, float coverage = 1);
     int width = 0;
     int height = 0;

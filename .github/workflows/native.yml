@@ -59,7 +59,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           mkdir -p native/build/release
-          cpack --config native/build/linux/CPackConfig.cmake -B native/build/release
+          cpack --config native/build/CPackConfig.cmake -B native/build/release
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |

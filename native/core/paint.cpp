@@ -19,8 +19,6 @@ namespace liquidui {
 
 namespace {
 
-constexpr float pi = 3.14159265358979f;
-
 float unit(float value) { return std::clamp(value, 0.f, 1.f); }
 
 unsigned byte(float value) { return static_cast<unsigned>(std::clamp(value + 0.5f, 0.f, 255.f)); }
@@ -113,9 +111,9 @@ const Glyph& glyph(Face face, int index, float size) {
 struct Picture {
     int width = 0, height = 0;
     unsigned char* pixels = nullptr;
-    explicit Picture(Blob source) {
+    explicit Picture(Blob source, int output = 3) {
         int channels;
-        pixels = stbi_load_from_memory(source.data, static_cast<int>(source.size), &width, &height, &channels, 3);
+        pixels = stbi_load_from_memory(source.data, static_cast<int>(source.size), &width, &height, &channels, output);
         if (!pixels) throw std::runtime_error("Could not decode a bundled wallpaper");
     }
     ~Picture() { stbi_image_free(pixels); }
@@ -276,6 +274,65 @@ void Paint::outline(Rect rect, float radius, float thickness, Color color) {
             blend(px, py, color, std::min(unit(d * scale + 0.5f), unit((thickness - d) * scale + 0.5f)));
         }
     }
+}
+
+void Paint::outside(Rect rect, float radius, Color background) {
+    const auto area = pixelRect(rect, limit, scale, width, height);
+    for (int py = area.top; py < area.bottom; ++py) {
+        const float y = (py + 0.5f) / scale;
+        if (y > rect.y + radius && y < rect.bottom() - radius) continue;
+        for (int px = area.left; px < area.right; ++px) {
+            const float x = (px + 0.5f) / scale;
+            if (x > rect.x + radius && x < rect.right() - radius) continue;
+            const float alpha = unit(0.5f + edge(rect, radius, x, y) * scale);
+            if (alpha > 0) blend(px, py, background, alpha);
+        }
+    }
+}
+
+void Paint::shadow(Rect rect, float radius, float blur, Color color) {
+    const auto area = pixelRect(rect.inset(-blur * 2, -blur * 2), limit, scale, width, height);
+    for (int py = area.top; py < area.bottom; ++py) {
+        const float y = (py + .5f) / scale;
+        for (int px = area.left; px < area.right; ++px) {
+            const float distance = std::max(0.f, edge(rect, radius, (px + .5f) / scale, y)) / blur;
+            blend(px, py, color, std::exp(-distance * distance * 1.4f));
+        }
+    }
+}
+
+void Paint::sprite(const unsigned char* source, int stride, Rect crop, Rect rect, Color color, bool tint) {
+    if (rect.w <= 0 || rect.h <= 0) return;
+    const auto area = pixelRect(rect, limit, scale, width, height);
+    for (int py = area.top; py < area.bottom; ++py) {
+        const float y = unit(((py + .5f) / scale - rect.y) / rect.h);
+        const int iy = int(crop.y + std::clamp(y * crop.h, 0.f, crop.h - 1));
+        for (int px = area.left; px < area.right; ++px) {
+            const float x = unit(((px + .5f) / scale - rect.x) / rect.w);
+            const int ix = int(crop.x + std::clamp(x * crop.w, 0.f, crop.w - 1));
+            const auto* pixel = source + 4 * (iy * stride + ix);
+            if (pixel[3] != 0) {
+                const Color ink = tint ? color : Color{float(pixel[0]), float(pixel[1]), float(pixel[2]), 1};
+                blend(px, py, ink, float(pixel[3]) / 255);
+            }
+        }
+    }
+}
+
+bool Paint::symbol(std::string_view name, Rect rect, Color color) {
+    for (int index = 0; index < glyphCount; ++index) {
+        if (name != glyphNames[index]) continue;
+        static const Picture atlas(glyphAtlas, 4);
+        sprite(atlas.pixels, atlas.width, {64.f * (index % 8), 64.f * (index / 8), 64, 64}, rect, color, true);
+        return true;
+    }
+    return false;
+}
+
+void Paint::wordmark(bool dark, Rect rect) {
+    static const Picture art[]{Picture(wordmarks[0], 4), Picture(wordmarks[1], 4)};
+    const auto& picture = art[dark ? 1 : 0];
+    sprite(picture.pixels, picture.width, {0, 0, float(picture.width), float(picture.height)}, rect, {}, false);
 }
 
 void Paint::line(float x1, float y1, float x2, float y2, float thickness, Color color) {

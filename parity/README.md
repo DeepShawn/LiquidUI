@@ -16,3 +16,12 @@ npm test --prefix parity -- --no-webgl
 ```
 
 Set `CHROMIUM_PATH` to use an existing Chromium executable. Run both library builds again after changing either edition. A mismatch reports its frame and writes both screenshots, a highlighted pixel diff and geometry data to the printed temporary directory.
+
+The showcase check visits every production React and Vue route. It compares the sidebar, preview dimensions and initial backdrops, checks the native catalogue against the reference, and drives touch navigation, tabs and theme changes at a phone viewport.
+
+```sh
+npm ci --prefix site
+npm run web:build
+npm run example:build --prefix vue
+npm run test:showcase --prefix parity
+```

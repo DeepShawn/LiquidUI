@@ -50,6 +50,15 @@ for name, family, weight in faces:
         out.append(array(name, buffer.getvalue()))
 out.append("const Blob fonts[] = {" + ", ".join(f"{{{n}, sizeof({n})}}" for n, _, _ in faces) + "};\n")
 
+glyphs = json.loads((native / "assets/icons.json").read_text(encoding="utf-8"))
+for filename, name in [("icons.png", "atlas"), ("wordmark-light.png", "wordmarkLight"), ("wordmark-dark.png", "wordmarkDark")]:
+    out.append(array(name, (native / "assets" / filename).read_bytes()))
+out.append("const Blob glyphAtlas{atlas, sizeof(atlas)};\n")
+out.append("const Blob wordmarks[] = {{wordmarkLight, sizeof(wordmarkLight)}, {wordmarkDark, sizeof(wordmarkDark)}};\n")
+out.append("const char* const glyphNames[] = {" + ", ".join(map(literal, glyphs["names"])) + "};\n")
+out.append("const int glyphCount = sizeof(glyphNames) / sizeof(glyphNames[0]);\n")
+out.append("const char* const pageGlyphs[] = {" + ", ".join(literal(glyphs["routes"].get(page["path"], "book")) for page in pages) + "};\n")
+
 for index, page in enumerate(pages):
     if page["examples"]:
         out.append(f"const Example examples{index}[] = {{\n")

@@ -186,7 +186,7 @@ public final class MainActivity extends Activity {
 
         @Override protected void onDraw(Canvas canvas) {
             if (model == 0 || frame == null) return;
-            boolean moving = draw(model, frame, getResources().getDisplayMetrics().density, System.nanoTime() / 1e9);
+            boolean moving = MainActivity.draw(model, frame, getResources().getDisplayMetrics().density, System.nanoTime() / 1e9);
             canvas.drawBitmap(frame, 0, 0, null);
             if (moving) postInvalidateOnAnimation();
         }
