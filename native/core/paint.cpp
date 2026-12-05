@@ -27,10 +27,20 @@ std::uint32_t packed(Color color) {
     return 0xff000000 | (byte(color.r) << 16) | (byte(color.g) << 8) | byte(color.b);
 }
 
-float edge(Rect rect, float radius, float x, float y) {
+float edge(Rect rect, float radius, float x, float y, float exponent = 2) {
     const float dx = std::abs(x - rect.cx()) - rect.w / 2 + radius;
     const float dy = std::abs(y - rect.cy()) - rect.h / 2 + radius;
     if (dx <= 0 || dy <= 0) return std::max(dx, dy) - radius;
+    if (exponent != 2 && radius > 0) {
+        const float most = std::max(dx, dy);
+        const float ux = dx / most, uy = dy / most;
+        const float level = most * std::pow(std::pow(ux, exponent) + std::pow(uy, exponent), 1 / exponent);
+        const float slope = std::hypot(std::pow(ux, exponent - 1), std::pow(uy, exponent - 1)) /
+                            std::pow(level / most, exponent - 1);
+        const float depth = radius - level;
+        const float eased = depth > 0 ? std::lerp(slope, 1.f, depth / radius) : slope;
+        return -std::min(radius, depth / eased);
+    }
     return std::sqrt(dx * dx + dy * dy) - radius;
 }
 
@@ -38,6 +48,7 @@ struct Pixels { int left, top, right, bottom; };
 
 Pixels pixelRect(Rect rect, Rect limit, float scale, int width, int height) {
     const Rect area = intersection(rect, limit);
+    if (area.w <= 0 || area.h <= 0) return {0, 0, 0, 0};
     return {
         std::clamp(static_cast<int>(std::floor(area.x * scale)), 0, width),
         std::clamp(static_cast<int>(std::floor(area.y * scale)), 0, height),
@@ -381,10 +392,15 @@ void Paint::wallpaper(int scene, Rect rect, float radius) {
 }
 
 void Paint::glass(Rect rect, float radius, Color tint, float blur, float depth,
-                  float bend, float split, float zoom, float shine, float saturation, float backdropScale) {
+                  float bend, float split, float zoom, float shine, float saturation, float backdropScale,
+                  float angle, float exponent) {
     if (rect.w <= 0 || rect.h <= 0) return;
     radius = std::clamp(radius, 0.f, std::min(rect.w, rect.h) / 2);
-    const auto region = pixelRect(rect, limit, scale, width, height);
+    const float cosine = std::cos(angle), sine = std::sin(angle);
+    const float spreadX = rect.w * std::abs(cosine) + rect.h * std::abs(sine);
+    const float spreadY = rect.h * std::abs(cosine) + rect.w * std::abs(sine);
+    const Rect envelope{rect.cx() - spreadX / 2, rect.cy() - spreadY / 2, spreadX, spreadY};
+    const auto region = pixelRect(envelope, limit, scale, width, height);
     if (region.right <= region.left || region.bottom <= region.top) return;
 
     int margin = static_cast<int>(std::ceil((std::abs(depth * bend) * 1.5f + blur * 3.f + 2.f) * scale));
@@ -412,18 +428,22 @@ void Paint::glass(Rect rect, float radius, Color tint, float blur, float depth,
         const float y = (py + 0.5f) / scale;
         for (int px = region.left; px < region.right; ++px) {
             const float x = (px + 0.5f) / scale;
-            const float distance = edge(rect, radius, x, y);
+            const float localX = cosine * (x - rect.cx()) + sine * (y - rect.cy());
+            const float localY = cosine * (y - rect.cy()) - sine * (x - rect.cx());
+            const float distance = edge(rect, radius, rect.cx() + localX, rect.cy() + localY, exponent);
             const float coverage = unit(.5f - distance * scale);
             if (coverage == 0) continue;
 
             const float round = std::clamp(std::max(radius, depth), 0.f, std::min(rect.w, rect.h) / 2);
-            const float qx = std::abs(x - rect.cx()) - rect.w / 2 + round;
-            const float qy = std::abs(y - rect.cy()) - rect.h / 2 + round;
+            const float qx = std::abs(localX) - rect.w / 2 + round;
+            const float qy = std::abs(localY) - rect.h / 2 + round;
             const float nx = qx > 0 && qy > 0 ? qx / std::hypot(qx, qy) : float(qx > qy);
             const float ny = qx > 0 && qy > 0 ? qy / std::hypot(qx, qy) : float(qx <= qy);
             const float pull = depth > 0 ? bezel(-distance / depth) * depth * bend : 0;
-            const float dx = std::copysign(nx, x - rect.cx()) * pull;
-            const float dy = std::copysign(ny, y - rect.cy()) * pull;
+            const float localDx = std::copysign(nx, localX) * pull;
+            const float localDy = std::copysign(ny, localY) * pull;
+            const float dx = cosine * localDx - sine * localDy;
+            const float dy = sine * localDx + cosine * localDy;
             const float ox = rect.cx() + (x - rect.cx()) / zoom;
             const float oy = rect.cy() + (y - rect.cy()) / zoom;
             const auto base = at(ox - dx, oy - dy);

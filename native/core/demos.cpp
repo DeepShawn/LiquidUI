@@ -10,17 +10,46 @@ namespace liquidui {
 namespace {
 
 const std::vector<std::string_view> ranges{"Day", "Week", "Month"};
-const std::vector<std::string_view> places{"Bergen", "Copenhagen", "Helsinki", "Oslo", "Reykjavík", "Stockholm"};
+const std::vector<std::string_view> cities{"Amsterdam", "Berlin", "Copenhagen", "Dublin", "Helsinki", "Lisbon",
+    "London", "Madrid", "Oslo", "Paris", "Prague", "Rome", "Stockholm", "Vienna", "Zurich"};
 const std::vector<std::string_view> appearances{"Automatic", "Light", "Dark"};
 const std::vector<std::string_view> folders{"Recently Added", "Artists", "Albums", "Songs", "Playlists", "Favourites", "Recents", "Trash"};
 
 std::vector<std::string_view> options(const Demo& state, Popup kind) {
     const std::string_view name = state.spec->id;
     if (kind == Popup::Select) return appearances;
-    if (kind == Popup::Combo) return places;
+    if (kind == Popup::Combo) return cities;
     if (name == "context-menu") return {"Open", "Get Info", "Rename", "", "Duplicate", "Share…", "", "Move to Trash"};
-    if (name == "menu-icons") return {"New Folder", "Share…", "Duplicate", "", "Move to Trash"};
+    if (name == "menu-icons") return {"Rename", "Duplicate", "Share…", "Select All", "", "Delete"};
     return {"Rename", "Duplicate", "", "Delete"};
+}
+
+float interpolate(const std::array<float, 21>& curve, float t) {
+    const float position = t * 20;
+    const int first = static_cast<int>(position);
+    return std::lerp(curve[first], curve[std::min(first + 1, 20)], position - first);
+}
+
+// The reference menu folds inward, falls from its trigger and grows into its card.
+Rect menuShape(Rect anchor, Rect target, bool up, float t, float& radius, float& angle) {
+    constexpr std::array<float, 21> fall{0, .02f, .07f, .13f, .21f, .30f, .38f, .47f, .56f, .65f, .73f, .82f,
+                                         .89f, .95f, .99f, 1, .98f, .92f, .78f, .50f, 0};
+    constexpr std::array<float, 21> inset{0, .07f, .24f, .46f, .69f, .88f, 1, .98f, .89f, .80f, .72f, .64f,
+                                          .57f, .52f, .42f, .31f, .21f, .10f, 0, 0, 0};
+    constexpr std::array<float, 21> tilt{0, .4f, .8f, 4.5f, 9.5f, 11.1f, 10.1f, 8.4f, 6.8f, 4.9f, 2.9f, 1.9f,
+                                         1.1f, .2f, 0, 0, 0, 0, 0, 0, 0};
+    const auto clamp = [](float value) { return std::clamp(value, 0.f, 1.f); };
+    const float dip = t < .4f ? std::pow(std::sin(3.14159265f * t / .4f), 2.f) : 0;
+    const float grown = std::pow(clamp((t - .27f) / .73f), 1.45f);
+    const float width = anchor.w * (1 - .32f * dip) + (target.w - anchor.w) * grown;
+    const float drop = std::min(1.85f * anchor.h, .3f * std::max(0.f, target.h - anchor.h)) * interpolate(fall, t);
+    const float tall = std::min(width * (1 + .45f * clamp(t / .18f) * clamp((.9f - t) / .4f)), target.h - drop);
+    const float height = std::max(anchor.h * (1 - .2f * dip) + (target.h - anchor.h) * grown, tall);
+    const float round = std::min(width, height) / 2;
+    radius = std::lerp(round, radius, std::pow(clamp((t - .9f) / .09f), 2.f));
+    angle = (up ? -1.f : 1.f) * interpolate(tilt, t) * (3.14159265f / 180);
+    return {target.right() - width - .41f * anchor.w * interpolate(inset, t),
+            target.y + (up ? target.h - drop - height : drop), width, height};
 }
 
 }
@@ -40,6 +69,7 @@ Demo::Demo(const Example* example) : spec(example), scene(example->scene) {
     if (id == "corners") values[0] = 1;
     if (id == "input-trailing") { fields[0] = "240"; fields[1] = "Kelvin"; }
     if (id == "modal-save") fields[0] = "Untitled";
+    if (id == "combobox") fields[0] = "Lisbon";
 }
 
 void Showcase::drawDemo(int index, Rect stage) {
@@ -181,7 +211,9 @@ void Showcase::drawDemo(int index, Rect stage) {
     // End example
     // Example: menu, menu-icons
     } else if (id == "menu" || id == "menu-icons") {
-        button(center(40, 40), "⋯", Action::Open, index);
+        if (overlayDemo != index || overlay != Popup::Menu || opening.value < .08) {
+            button(center(40, 40), "⋯", Action::Open, index);
+        }
     // End example
     // Example: context-menu
     } else if (id == "context-menu") {
@@ -198,9 +230,11 @@ void Showcase::drawDemo(int index, Rect stage) {
     // End example
     // Example: spinner
     } else if (id == "spinner") {
+        float x = cx - 62;
         for (int i = 0; i < 3; ++i) {
             const float size = i == 0 ? 16 : (i == 1 ? 20 : 32);
-            spinner({cx + 43 * (i - 1) - size / 2, cy - size / 2, size, size});
+            spinner({x, cy - size / 2, size, size});
+            x += size + 28;
         }
     // End example
     // Example: spinner-button
@@ -218,8 +252,9 @@ void Showcase::drawDemo(int index, Rect stage) {
     } else if (id == "refraction" || id == "corners") {
         const bool corners = id == "corners";
         const float w = std::min(240.f, stage.w - 48);
+        const float exponent = corners ? std::exp2(1 + state.values[0]) : 2;
         paint.glass({cx - w / 2, cy - 92, w, 120}, corners ? 44 : 36, p.clear, 1,
-                    state.selection == 1 && !corners ? 0 : 18, 1.25f, 1, 1, .58f);
+                    state.selection == 1 && !corners ? 0 : 18, 1.25f, 1, 1, .58f, 1.35f, 1, 0, exponent);
         if (corners) button({cx - 40, cy + 39, 80, 40}, "Continue", Action::Press, index);
         segments({cx - (corners ? 125 : 84), cy + (corners ? 96 : 43), corners ? 250.f : 168.f, 32},
                  index, Action::Segment, state.selection, corners ? ranges : std::vector<std::string_view>{"On", "Off"});
@@ -348,7 +383,7 @@ void Showcase::popup() {
 
 void Showcase::listPopup(Demo& demo, float openness) {
     auto list = options(demo, overlay);
-    if (overlay == Popup::Combo && !demo.fields[0].empty()) {
+    if (overlay == Popup::Combo && demo.panel != 0 && !demo.fields[0].empty()) {
         std::erase_if(list, [&](std::string_view entry) {
             auto candidate = std::string(entry), needle = demo.fields[0];
             auto lower = [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); };
@@ -362,27 +397,37 @@ void Showcase::listPopup(Demo& demo, float openness) {
     const auto bounds = paint.bounds();
     hit(Action::Close, overlayDemo, 0, bounds, "Dismiss");
     const float w = std::max(168.f, std::min(275.f, trigger.w));
-    const float height = 16 + 29 * static_cast<float>(list.size());
-    const float left = std::clamp(trigger.x, 6.f, std::max(6.f, bounds.w - w - 6.f));
-    const float top = trigger.bottom() + height + 8 <= bounds.h ? trigger.bottom() + 5 :
-                      std::max(6.f, trigger.y - height - 5);
+    const float naturalHeight = 16 + 29 * static_cast<float>(list.size());
+    const bool morph = overlay == Popup::Menu && trigger.w > 0;
+    const float below = bounds.h - (morph ? trigger.y : trigger.bottom()) - 6;
+    const float above = (morph ? trigger.bottom() : trigger.y) - 6;
+    const bool up = naturalHeight > below && above > below;
+    const float height = std::min(naturalHeight, std::max(44.f, up ? above : below));
+    const float left = std::clamp(morph ? trigger.right() - w : trigger.x, 6.f, std::max(6.f, bounds.w - w - 6.f));
+    const float top = up ? (morph ? trigger.bottom() : trigger.y - 5) - height : (morph ? trigger.y : trigger.bottom() + 5);
     const Rect target{left, top, w, height};
-    const auto scale = .63f + .37f * openness;
-    const auto card = target.scaled(scale, scale);
-    paint.glass(card, 19, p.glass.alpha(.82f * openness), 9, 12, 1.1f, .8f, 1, .38f, 1.3f, openness);
+    float corner = 19, angle = 0;
+    const float scale = morph ? 1 : .63f + .37f * openness;
+    const auto card = morph ? menuShape(trigger, target, up, openness, corner, angle) : target.scaled(scale, scale);
+    const float surfaceAlpha = morph ? std::min(openness / .08f, 1.f) : openness;
+    paint.glass(card, corner, p.glass.alpha(.82f), 9, 12, 1.1f, .8f, 1, .38f, 1.3f, surfaceAlpha, angle);
+    const float rowsAlpha = morph ? std::clamp((openness - .3f) / .4f, 0.f, 1.f) : openness;
+    if (morph && openness < .22f) icon("⋯", {card.cx() - 9, card.cy() - 9, 18, 18},
+                                       p.foreground.alpha(std::clamp(1 - (openness - .06f) / .16f, 0.f, 1.f)));
     const auto before = paint.clip(card.inset(3, 5));
+    const float rowScroll = std::min(previewScroll, std::max(0.f, naturalHeight - height));
     for (int i = 0; i < static_cast<int>(list.size()); ++i) {
-        const Rect row{card.x + 7, card.y + 8 + 29 * scale * i, card.w - 14, 28 * scale};
+        const Rect row{card.x + 7, card.y + 8 + 29 * scale * i - rowScroll, card.w - 14, 28 * scale};
         if (list[i].empty()) {
-            paint.fill({row.x + 3, row.cy(), row.w - 6, 1}, 0, p.foreground.alpha(.15f * openness));
+            paint.fill({row.x + 3, row.cy(), row.w - 6, 1}, 0, p.foreground.alpha(.15f * rowsAlpha));
             continue;
         }
-        const bool enabled = list[i] != "Share…" || std::string_view(demo.spec->id) != "context-menu";
+        const bool enabled = list[i] != "Oslo" && (list[i] != "Share…" || std::string_view(demo.spec->id) != "context-menu");
         const bool red = list[i] == "Delete" || list[i] == "Move to Trash";
         const auto ink = red ? rgb(0xff4245) : p.foreground;
         if (isHeld(Action::Choose, overlayDemo, i + 1)) paint.fill(row, 7, p.selected);
-        paint.text(list[i], row.x + 10, row.cy() + 4, 13, ink.alpha((enabled ? 1.f : .42f) * openness), Medium);
-        if (enabled && list[i] != "No results") hit(Action::Choose, overlayDemo, i + 1, row, list[i]);
+        paint.text(list[i], row.x + 10, row.cy() + 4, 13, ink.alpha((enabled ? 1.f : .42f) * rowsAlpha), Medium);
+        if (enabled && rowsAlpha > .5f && list[i] != "No results") hit(Action::Choose, overlayDemo, i + 1, row, list[i]);
     }
     paint.restore(before);
     if (overlay == Popup::Combo) input(trigger, "Choose a city", demo.fields[0], overlayDemo, 0, true);
@@ -398,14 +443,17 @@ void Showcase::modal(Demo& demo, float openness) {
     const auto bounds = paint.bounds();
     paint.fill(bounds, 0, rgb(0, .21f * openness));
     hit(Action::Close, overlayDemo, 0, bounds, "Dismiss");
-    const float idealWidth = dialog ? 280 : (sheet ? 540 : (demo.panel > 0 && id == "modal-save" ? 620 : 476));
+    const float idealWidth = dialog ? 300 : (sheet ? 540 : (demo.panel > 0 && id == "modal-save" ? 620 : 476));
     const float width = full ? bounds.w : std::min(idealWidth, bounds.w - 20);
-    const float desired = dialog ? 192 : sheet ? (snap ? (demo.panel >= 2 ? bounds.h * .95f : demo.panel == 1 ? 355.0f : 148.f) : 240.f)
+    const float desired = dialog ? 144 : sheet ? (snap ? (demo.panel >= 2 ? bounds.h * .95f : demo.panel == 1 ? 355.0f : 148.f) : 240.f)
         : id == "modal-scroll" ? 430.f : id == "modal-network" || id == "modal-print" ? 388.f : 316.f;
     const float height = std::min(desired, bounds.h - 25);
     Rect box{bounds.cx() - width / 2, sheet ? bounds.h - height * openness - (full ? 0 : 8) :
-               bounds.cy() - height / 2 + (1 - openness) * 24, width, height};
-    if (!sheet) box = box.scaled(.88f + .12f * openness, .88f + .12f * openness);
+               bounds.cy() - height / 2 + (dialog ? 0 : (1 - openness) * 24), width, height};
+    if (!sheet) {
+        const float scale = (dialog ? .92f : .88f) + (dialog ? .08f : .12f) * openness;
+        box = box.scaled(scale, scale);
+    }
     paint.glass(box, dialog ? 27 : 28, (inStage ? rgb(0x1c1c1f, .86f) : rgb(0xffffff, .90f)).alpha(.88f * openness),
                 17, 14, .85f, .55f, 1, .37f, 1.16f, openness);
     paint.outline(box, 28, 1, p.edge.alpha(p.edge.a * openness));
@@ -421,16 +469,26 @@ void Showcase::modal(Demo& demo, float openness) {
         id == "modal-network" ? "Wi-Fi" : id == "modal-compact" || id == "modal-print" ? "Print" :
         id == "modal-scroll" ? "Release notes" : "New project";
     const auto header = Rect{box.x + 20, box.y + (sheet ? 20.f : 15.f), box.w - 40, 37};
+    if (dialog) {
+        paint.text(title, box.x + 20, box.y + 33, 13, p.foreground, Semibold);
+        paint.paragraph("This item will be deleted immediately. You can’t undo this action.",
+                        {box.x + 20, box.y + 38, box.w - 40, 45}, 13, 16.9f, p.foreground);
+        const float w = (box.w - 40) / 2;
+        button({box.x + 16, box.bottom() - 47, w, 32}, "Cancel", Action::Close, overlayDemo, 1);
+        button({box.right() - 16 - w, box.bottom() - 47, w, 32}, "Delete",
+               Action::Close, overlayDemo, 2, Variant::Destructive);
+        paint.restore(guard);
+        return;
+    }
     paint.center(title, header, 17, p.foreground, Semibold);
     if (!dialog && (!sheet || id == "sheet-close")) button({box.x + 17, header.cy() - 14, 28, 28}, "×", Action::Close, overlayDemo, 1);
     const auto body = Rect{box.x + 22, header.bottom() + 9, box.w - 44, box.bottom() - header.bottom() - 65};
     const auto bodyClip = paint.clip(body);
-    if (dialog) {
-        paint.paragraph("This item will be deleted immediately. You can’t undo this action.", body, 13, 19, p.muted);
-    } else if (sheet && snap) {
-        for (int i = 0; i < static_cast<int>(places.size()); ++i) {
-            paint.fill({body.x, body.y + 37 * i, body.w, .7f}, 0, p.line);
-            paint.text(places[i], body.x + 4, body.y + 25 + 37 * i, 14, p.foreground);
+    if (sheet && snap) {
+        for (int i = 0; i < 30; ++i) {
+            const float y = body.y + 37 * i - previewScroll;
+            paint.fill({body.x, y, body.w, .7f}, 0, p.line);
+            paint.text("Place " + std::to_string(i + 1), body.x + 4, y + 25, 14, p.foreground);
         }
     } else if (sheet) {
         paint.paragraph("Anyone with the link can see these photos.", body, 14, 21, p.muted);

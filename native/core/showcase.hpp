@@ -128,7 +128,7 @@ private:
     Rect trigger{};
     Rect navPanel{};
     Spring sidebarAmount{1}, opening;
-    std::string_view overlayCode;
+    std::vector<std::string_view> copyBlocks;
     double now = 0;
     double lastTime = -1;
     bool initialized = false;

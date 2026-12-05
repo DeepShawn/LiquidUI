@@ -57,7 +57,8 @@ public:
     void wordmark(bool dark, Rect rect);
     void glass(Rect rect, float radius, Color tint, float blur = 3, float depth = 9,
                float bend = 1.05f, float split = 0.6f, float zoom = 1,
-               float shine = 0.36f, float saturation = 1.35f, float backdropScale = 1);
+               float shine = 0.36f, float saturation = 1.35f, float backdropScale = 1,
+               float angle = 0, float exponent = 2);
 
 private:
     void sprite(const unsigned char* source, int stride, Rect crop, Rect rect, Color color, bool tint);

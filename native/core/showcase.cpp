@@ -61,7 +61,7 @@ void Showcase::navigate(int destination, bool remember) {
     opening.to(0, true);
     demos.clear();
     for (int i = 0; i < pages[page].exampleCount; ++i) demos.emplace_back(pages[page].examples + i);
-    overlayCode = {};
+    copyBlocks.clear();
     moving = true;
 }
 
@@ -134,8 +134,8 @@ void Showcase::activate(const Hit& hit, float x, float y) {
                 copy = state->spec->code;
                 state->copied = true;
                 state->loadingUntil = now + 1.2;
-            } else {
-                copy = overlayCode;
+            } else if (hit.item >= 0 && hit.item < static_cast<int>(copyBlocks.size())) {
+                copy = copyBlocks[hit.item];
             }
             break;
         case Action::Search: editor = hit; break;
@@ -176,7 +176,10 @@ void Showcase::activate(const Hit& hit, float x, float y) {
             if (!hit.item) show(Popup::Select, hit.demo, hit.box);
             else {
                 if (overlay == Popup::Select) state->selection = hit.item - 1;
-                if (overlay == Popup::Combo) state->fields[0] = hit.label;
+                if (overlay == Popup::Combo) {
+                    state->fields[0] = hit.label;
+                    state->panel = 0;
+                }
                 dismiss();
             }
             break;
@@ -315,6 +318,10 @@ void Showcase::text(std::string_view value) {
     const auto& hit = *editor;
     // Native text editors report the complete value, including IME commits.
     (hit.demo < 0 ? search : demos[hit.demo].fields[hit.item]).assign(value);
+    if (hit.demo >= 0 && std::string_view(demos[hit.demo].spec->id) == "combobox") {
+        demos[hit.demo].panel = 1;
+        previewScroll = 0;
+    }
     navScroll = 0;
     moving = true;
 }
@@ -411,8 +418,9 @@ void Showcase::navigation(float amount, bool mobile) {
     if (amount < .001f) return;
     const auto p = palette(dark());
     const auto view = paint.bounds();
-    const float x = 8 - (sidebarWidth + 8) * (1 - amount);
-    const Rect panel{x, 8, sidebarWidth - 8, view.h - 16};
+    const float panelWidth = mobile ? std::min(280.f, view.w - 24) : sidebarWidth - 8;
+    const float x = 8 - (panelWidth + 8) * (1 - amount);
+    const Rect panel{x, 8, panelWidth, view.h - 16};
     navPanel = panel;
     if (mobile) {
         paint.fill(view, 0, rgb(0, .22f * amount));
@@ -469,7 +477,7 @@ void Showcase::toolbar(float column, float width, float top) {
     }
     if (!hasSide) button({20, 12, 38, 36}, "☰", Action::Sidebar, -1);
     if (top > 64) paint.text(pages[page].title, std::max(73.f, column + 28), 37, 17, p.foreground, Semibold);
-    const Rect group{paint.bounds().w - 180, 15, 156, 34};
+    const Rect group{paint.bounds().w - 180, 16, 156, 36};
     paint.glass(group, 17, p.glass, 3.0f, 6, .9f, .55f, 1, .35f);
     paint.outline(group, 17, .7f, p.edge);
     icon("package", {group.x + 10, group.cy() - 8, 16, 16}, p.foreground);
@@ -492,14 +500,14 @@ float Showcase::introControls(int index, float x, float y, float width) {
     const float w = (width - (cols - 1) * gap) / cols;
     for (int i = 0; i < 6; ++i) {
         const float left = x + (i % cols) * (w + gap);
-        const float top = y + static_cast<float>(i / cols) * 66;
+        const float top = y + static_cast<float>(i / cols) * 67.45f;
         std::ostringstream value;
         value << std::fixed << std::setprecision(i == 0 ? 0 : i == 5 ? 1 : 2) << demos[index].values[i];
         paint.text(names[i], left, top + 13, 13, p.foreground, Medium);
         paint.text(value.str(), left + w - paint.measure(value.str(), 13), top + 13, 13, p.muted);
-        slider({left, top + 16, w, 40}, index, i, names[i], min[i], max[i], step[i]);
+        slider({left, top + 21.45f, w, 40}, index, i, names[i], min[i], max[i], step[i]);
     }
-    return y + static_cast<float>(6 / cols) * 66 + 10;
+    return y + static_cast<float>(6 / cols) * 67.45f + 10;
 }
 
 float Showcase::codeBlock(std::string_view code, int index, float x, float y, float width) {
@@ -512,8 +520,10 @@ float Showcase::codeBlock(std::string_view code, int index, float x, float y, fl
     const auto previous = paint.clip(box.inset(14, 9));
     paint.paragraph(code, {x + 16, y + 12, width * 15, h}, 12, 20, p.foreground, Monospace);
     paint.restore(previous);
-    button({box.right() - 70, y + 6, 63, 29}, index >= 0 && demos[index].copied ? "Copied" : "Copy", Action::Copy, index);
-    if (index < 0) overlayCode = code;
+    const int item = index < 0 ? static_cast<int>(copyBlocks.size()) : 0;
+    if (index < 0) copyBlocks.push_back(code);
+    button({box.right() - 70, y + 6, 63, 29}, index >= 0 && demos[index].copied ? "Copied" : "Copy",
+           Action::Copy, index, item);
     return y + h;
 }
 
@@ -529,9 +539,20 @@ float Showcase::preview(int index, float x, float y, float width) {
     }
     if (spec.lead[0]) y = paint.paragraph(spec.lead, {x, y, width, 0}, 15, 24.75f, p.foreground) + 16;
     if (hasLens(demo)) y = introControls(index, x, y, width);
-    const Rect bar{x, y, width, 44};
+    if (std::string_view(spec.id) == "corners") {
+        const float sliderWidth = (width - 28) / (paint.bounds().w <= 760 ? 2 : 3);
+        std::ostringstream amount;
+        amount << std::fixed << std::setprecision(2) << 1 + demo.values[0];
+        const std::string label = demo.values[0] <= 0 ? "round" : demo.values[0] >= 1 ? "squircle" : "superellipse(" + amount.str() + ")";
+        paint.text("Squircle", x, y + 13, 13, p.foreground, Medium);
+        paint.text(label, x + sliderWidth - paint.measure(label, 13), y + 13, 13, p.muted);
+        slider({x, y + 21.45f, sliderWidth, 40}, index, 0, "Squircle", 0, 1, .05f);
+        y += 77.45f;
+    }
+    const Rect bar{x + 1, y + 1, width - 2, 44};
     paint.fill(bar, 0, p.background);
-    segments({x + 8, y + 7, 168, 30}, index, Action::Tab, demo.code ? 1 : 0, {"Preview", "Code"});
+    segments({bar.x + 8, bar.y + 6, 168, 32}, index, Action::Tab, demo.code ? 1 : 0, {"Preview", "Code"});
+    paint.fill({bar.x, bar.bottom() - 1, bar.w, 1}, 0, p.line);
     if (demo.code) return codeBlock(spec.code, index, x, bar.bottom(), width) + 28;
     if (!spec.window && (spec.excludedScenes & 15u) != 15) {
         float left = bar.right() - 15;
@@ -566,10 +587,10 @@ float Showcase::preview(int index, float x, float y, float width) {
     if (paint.clipping().w > 0 && paint.clipping().h > 0) drawDemo(index, stage);
     inStage = dark();
     paint.restore(previous);
-    const Rect figure{x, y, width, 44 + stage.h};
+    const Rect figure{x, y, width, 46 + stage.h};
     paint.outside(figure, 14, p.background);
     paint.outline(figure, 14, 1, p.line);
-    return stage.bottom() + 28;
+    return stage.bottom() + 29;
 }
 
 float Showcase::pageContent(float x, float y, float width) {
@@ -663,13 +684,19 @@ void Showcase::draw(int pixelWidth, int pixelHeight, float scale, double time) {
         if (demo.copied && now >= demo.loadingUntil) demo.copied = false;
         moving |= demo.copied;
     }
-    moving |= opening.step(elapsed, overlay == Popup::Menu ? 600 : 520, overlay == Popup::Menu ? 46 : 42);
+    const bool leaving = opening.target == 0;
+    const double opacityStiffness = overlay == Popup::Menu ? 600 : overlay == Popup::Sheet ? 380 :
+        overlay == Popup::Combo ? 1296 : leaving ? 900 : 520;
+    const double opacityDamping = overlay == Popup::Menu ? 46 : overlay == Popup::Sheet ? 39 :
+        overlay == Popup::Combo ? 72 : leaving ? 60 : 42;
+    moving |= opening.step(elapsed, opacityStiffness, opacityDamping);
     if (opening.value == 0 && opening.target == 0) {
         overlay = Popup::None;
         overlayDemo = -1;
     }
 
     hits.clear();
+    copyBlocks.clear();
     inStage = dark();
     const float middle = std::max(0.f, (screen.w - 824) / 2);
     const float near = std::max(middle, wide ? sidebarWidth * float(sidebarAmount.value) : 0.f);

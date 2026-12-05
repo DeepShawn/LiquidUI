@@ -103,6 +103,15 @@ jobs:
           gradle-version: '8.13'
       - run: gradle --no-daemon --max-workers=2 :app:assembleDebug
         working-directory: native/android
+        env:
+          LIQUIDUI_MAVEN_MIRROR: https://maven-central.storage-download.googleapis.com/maven2
+      - name: Verify the Android APK
+        run: |
+          apk=$(find native/android/app/build/outputs/apk/debug -name '*.apk' -print -quit)
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            unzip -t "$apk" "lib/$abi/libliquidui_android.so"
+          done
       - uses: actions/upload-artifact@v6
         with:
           name: LiquidUI-native-Android-debug
