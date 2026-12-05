@@ -1,0 +1,34 @@
+{
+  "LiquidUI-native-v0.1.0-preview.1-android-universal-debug.apk": {
+    "size": 15021398,
+    "digest": "sha256:cd8c24a62d4f2bf20f04c13b29e60a267a8a8c8b46c2deda0a931651e495b6b3"
+  },
+  "LiquidUI-native-v0.1.0-preview.1-ios-ipados-unsigned.ipa": {
+    "size": 4088782,
+    "digest": "sha256:cad185d7fd02d04774c5c27054a497a48815c4c4af43489e706c299357e8cc0a"
+  },
+  "LiquidUI-native-v0.1.0-preview.1-linux-amd64.deb": {
+    "size": 4191654,
+    "digest": "sha256:7b90b4556dc50a080570187dfdfb62c9ee922c0d1fe7f7fdb0f8909a790d022b"
+  },
+  "LiquidUI-native-v0.1.0-preview.1-macos-universal.zip": {
+    "size": 8287224,
+    "digest": "sha256:2cdbabe3bf8d9298ebd2639b02ab67bcc41715f64483319adbd8fc68469e1685"
+  },
+  "LiquidUI-native-v0.1.0-preview.1-react-web.zip": {
+    "size": 1214245,
+    "digest": "sha256:f01361e23fff5010368d02d70036717313ef1bc4cf37bab583f309827753bf1b"
+  },
+  "LiquidUI-native-v0.1.0-preview.1-windows-x64.zip": {
+    "size": 4221264,
+    "digest": "sha256:9e33f39f79efd3ab8f3b734995675ab23b09afe39caeb13c70eb537dfb852d71"
+  },
+  "LiquidUI-vue-1.0.3-web.zip": {
+    "size": 990164,
+    "digest": "sha256:119187530422f524c03d4a06f06b2ec3b6d1a3e986e7e99f49c3580eb5ff12b7"
+  },
+  "liquidui-vue-1.0.3.tgz": {
+    "size": 130309,
+    "digest": "sha256:66d950ab4b3bc8b5a1daa7865121bdfdf8b83e9148b693e8a04f4be3b6a20217"
+  }
+}

@@ -1,0 +1,84 @@
+name: Upload LiquidUI native preview and Vue 1.0.3 release assets
+
+on:
+  push:
+    branches: [release/publish-liquidui-7151375]
+
+permissions:
+  actions: read
+  contents: write
+
+env:
+  GH_REPO: ${{ github.repository }}
+  RELEASE_SHA: 71513754baba234478ea73aa4714d3e454204997
+  CHECKED_SHA: ab66babace7a0ca14f2e32402a4b791260f50de7
+  NATIVE_TAG: native-v0.1.0-preview.1
+  VUE_TAG: vue-v1.0.3
+  NATIVE_BUILD: '47487372423'
+  WEB_BUILD: '47487372379'
+
+jobs:
+  upload:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Verify the drafts and source runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          merged_tree=$(gh api "repos/$GH_REPO/git/commits/$RELEASE_SHA" --jq .tree.sha)
+          checked_tree=$(gh api "repos/$GH_REPO/git/commits/$CHECKED_SHA" --jq .tree.sha)
+          test -n "$merged_tree" && test "$merged_tree" = "$checked_tree"
+          for tag in "$NATIVE_TAG" "$VUE_TAG"; do
+            gh release view "$tag" --json isDraft,targetCommitish --jq . |
+              jq -e --arg sha "$RELEASE_SHA" '.isDraft and .targetCommitish == $sha'
+          done
+          for run in "$NATIVE_BUILD" "$WEB_BUILD"; do
+            gh api "repos/$GH_REPO/actions/runs/$run" |
+              jq -e --arg sha "$CHECKED_SHA" '.head_sha == $sha and .conclusion == "success"'
+          done
+
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.NATIVE_BUILD }}
+          pattern: LiquidUI-native-*
+          path: native-builds
+
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.WEB_BUILD }}
+          pattern: LiquidUI-*
+          path: web-builds
+
+      - name: Verify the release packages
+        run: |
+          python3 .github/tools/prepare-liquidui-release.py native-builds web-builds verified
+          cmp .github/tools/liquidui-release-manifest.json verified/manifest.json
+
+      - name: Upload the verified release packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          upload() {
+            local tag=$1
+            shift
+            local name file digest
+            for file in "$@"; do
+              name=$(basename "$file")
+              digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+              if ! gh release view "$tag" --json assets |
+                  jq -e --arg name "$name" '.assets | any(.name == $name)' >/dev/null; then
+                gh release upload "$tag" "$file"
+              fi
+              gh release view "$tag" --json assets |
+                jq -e --arg name "$name" --arg digest "$digest"                   '.assets | any(.name == $name and .state == "uploaded" and .digest == $digest)'
+            done
+          }
+          upload "$VUE_TAG" verified/vue/*
+          upload "$NATIVE_TAG" verified/native/*
