@@ -190,6 +190,11 @@ void Showcase::segments(Rect box, int demo, Action action, int selected, const s
     const auto p = palette(inStage);
     const float inset = icons ? 4.f : 0.f;
     const float slotWidth = (box.w - 2 * inset) / choices.size();
+    const bool animated = demo >= 0;
+    const float offset = animated ? float((action == Action::Tab ? demos[demo].previewPick : demos[demo].pick).value) : float(selected);
+    const float lift = animated && demos[demo].pressedAction == action ?
+                       std::clamp(float(demos[demo].lift.value), 0.f, 1.f) : 0;
+    const float lensOpacity = std::clamp(lift / .6f, 0.f, 1.f);
     if (!icons && !inStage) {
         paint.fill(box, box.h / 2, rgb(0x767680, .13f));
     } else {
@@ -197,24 +202,28 @@ void Showcase::segments(Rect box, int demo, Action action, int selected, const s
         paint.glass(box, box.h / 2, tint, 3, std::min(.3f * box.h, 36.f), 1, .6f, 1,
                     inStage ? .27f : .5f, inStage ? 1.7f : 1.95f, 1, 0, 2, inStage ? 1.1f : 1.f, RimLight::Along);
         paint.outline(box, box.h / 2, .5f, rgb(0, inStage ? .2f : .06f));
+        if (lensOpacity > 0) paint.fill(box, box.h / 2, rgb(0xffffff, .07f * lensOpacity));
     }
-    const bool animated = demo >= 0;
-    const float offset = animated ? float((action == Action::Tab ? demos[demo].previewPick : demos[demo].pick).value) : float(selected);
-    const float lift = animated && demos[demo].pressedAction == action ?
-                       std::clamp(float(demos[demo].lift.value), 0.f, 1.f) : 0;
-    auto held = Rect{box.x + inset + slotWidth * offset, box.y + inset, slotWidth, box.h - 2 * inset};
-    if (!icons) held = held.inset(2, 2);
-    if (lift > 0) {
-        held = held.inset(-12 * lift, -8 * lift);
-        paint.glass(held, held.h / 2, p.clear.alpha(p.clear.a * lift), 1, 9, 1.3f * lift, 1.2f, 1, .58f * lift);
-    } else {
-        paint.fill(held, held.h / 2, icons ? rgb(0, inStage ? .25f : .1f) : inStage ? rgb(0xebebf5, .3f) : rgb(0xffffff));
+    Rect thumb{box.x + inset + slotWidth * offset, box.y + inset, slotWidth, box.h - 2 * inset};
+    if (!icons) thumb = thumb.inset(2, 2);
+    const auto lens = thumb.inset(-12 * lift, -8 * lift);
+    const auto rest = icons ? rgb(0, inStage ? .25f : .1f) : inStage ? rgb(0xebebf5, .3f) : rgb(0xffffff);
+    paint.fill(thumb, thumb.h / 2, rest.alpha(rest.a * (1 - lensOpacity)));
+    if (lensOpacity > 0) {
+        if (inStage) {
+            paint.fill(lens, lens.h / 2, rgb(0xffffff, .055f * lensOpacity));
+            paint.outline(lens, lens.h / 2, 1, rgb(0xffffff, .25f * lensOpacity));
+        } else {
+            paint.glass(lens, lens.h / 2, p.clear.alpha(p.clear.a * lift), 1, 9, 1.3f * lift, 1.2f, 1, .58f * lift);
+        }
     }
     for (int i = 0; i < static_cast<int>(choices.size()); ++i) {
         const Rect item{box.x + inset + slotWidth * i, box.y + inset, slotWidth, box.h - 2 * inset};
         if (icons) {
             constexpr std::string_view names[]{"tab-home", "tab-search", "tab-library"};
-            const auto ink = i == selected ? (inStage ? mix(p.fill, rgb(0xffffff), .18f) : mix(p.fill, rgb(0), .08f)) : p.foreground;
+            const auto vivid = inStage ? mix(p.fill, rgb(0xffffff), .18f) : mix(p.fill, rgb(0), .08f);
+            const float underLens = std::clamp((lens.w / 2 - std::abs(lens.cx() - item.cx())) / 16.f, 0.f, 1.f);
+            const auto ink = mix(p.foreground, vivid, std::lerp(float(i == selected), underLens, lensOpacity));
             icon(names[i % 3], {item.cx() - 13, item.y + 4.25f, 26, 26}, ink);
             paint.text(choices[i], item.cx() - paint.measure(choices[i], 10, Medium) / 2, item.y + 40.75f, 10, ink, Medium);
         } else {
