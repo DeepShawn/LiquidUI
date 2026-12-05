@@ -19,6 +19,7 @@ enum class Action {
 };
 enum class Popup { None, Menu, Select, Combo, Dialog, Modal, Sheet };
 enum class Variant { Glass, Filled, Destructive };
+inline constexpr float sliderThumbWidth = 36;
 
 struct Hit {
     Rect box;
@@ -27,6 +28,7 @@ struct Hit {
     int item;
     std::string label;
     float lower = 0, upper = 1, step = .01f;
+    int segmentCount = 0;
     bool same(const Hit& other) const {
         return action == other.action && demo == other.demo && item == other.item;
     }
@@ -49,7 +51,7 @@ struct Demo {
     float values[6] = {40, .55f, 1.7f, 1.4f, 1.29f, 0};
     double loadingUntil = 0;
     std::array<std::string, 8> fields;
-    Spring position, lift, pick;
+    Spring position, lift, pick, previewPick;
     explicit Demo(const Example* example);
 };
 
@@ -112,6 +114,7 @@ private:
     std::optional<Hit> pressed, focus;
     bool keyboardFocus = false;
     bool scrollGesture = false;
+    bool segmentDrag = false;
     bool touching = false;
     float touchX = 0, touchY = 0, previousY = 0;
     double downAt = 0;

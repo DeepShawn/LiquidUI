@@ -9,7 +9,6 @@
 #include "stb_truetype.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <map>
 #include <stdexcept>
@@ -135,26 +134,66 @@ const Picture& picture(int scene) {
     return pictures[scene];
 }
 
-float bezel(float fraction) {
-    // Squircle-profile bezel with Glisse's index of refraction.
-    static const auto samples = [] {
-        std::array<float, 256> table{};
-        float peak = 0;
-        for (size_t n = 0; n < table.size(); ++n) {
-            const float t = 1 - std::max(0.004f, float(n) / 255);
-            const float square = t * t;
-            const float surface = std::sqrt(std::sqrt(1 - square * square));
-            const float incident = std::atan((square * t) / (surface * surface * surface));
-            const float refracted = std::asin(std::sin(incident) / 1.5f);
-            table[n] = std::tan(incident - refracted) * (0.6f + surface);
-            peak = std::max(peak, table[n]);
+float rimLight(RimLight rim, float outside, float nx, float ny, float height, float shine) {
+    if (shine <= 0) return 0;
+    if (rim == RimLight::Along) {
+        const float depth = std::max(0.f, -outside);
+        if (depth >= 7) return 0;
+        const float line = 1 - std::pow(std::min(1.f, depth / 1.22f), 1.5f);
+        const float glow = .31f * std::exp(-depth / 2.1f) * (1 - depth / 7);
+        const float facing = std::abs(ny);
+        return shine * facing * facing * facing * std::max(line, glow);
+    }
+    const float line = unit(1 + outside / 1.5f);
+    const float glow = unit(1 + outside / std::max(1.5f, .07f * height));
+    const float diagonal = (nx + ny) * .7071f;
+    const float facing = std::max(unit(-diagonal), .6f * unit(diagonal));
+    return shine * (.3f + .7f * facing) * std::max(line * line, .45f * glow * glow);
+}
+
+// The nine weighted frost samples are separable. Blur the captured backdrop
+// once so each lens reading only has to interpolate the finished pixels.
+std::vector<std::uint32_t> frostBackdrop(const std::vector<std::uint32_t>& source, int width, int height, float step) {
+    const int span = static_cast<int>(step);
+    const unsigned farWeight = static_cast<unsigned>(std::lround(64 * (step - span)));
+    const unsigned nearWeight = 64 - farWeight;
+    const auto average = [&](std::uint32_t center, std::uint32_t left, std::uint32_t right,
+                             std::uint32_t farLeft, std::uint32_t farRight) {
+        // Red and blue can share one accumulator because each sum fits in 16 bits.
+        constexpr unsigned redBlue = 0x00ff00ff;
+        constexpr unsigned green = 0x0000ff00;
+        const auto weighted = [&](unsigned mask, unsigned round) {
+            const unsigned sum = ((center & mask) * 128) +
+                                 ((left & mask) + (right & mask)) * nearWeight +
+                                 ((farLeft & mask) + (farRight & mask)) * farWeight + round;
+            return (sum >> 8) & mask;
+        };
+        return 0xff000000 | weighted(redBlue, 0x00800080) | weighted(green, 0x00008000);
+    };
+    std::vector<std::uint32_t> horizontal(source.size()), result(source.size());
+    for (int y = 0; y < height; ++y) {
+        const auto offset = static_cast<size_t>(y) * width;
+        const auto* row = source.data() + offset;
+        for (int x = 0; x < width; ++x) {
+            horizontal[offset + x] = average(row[x],
+                row[std::max(0, x - span)], row[std::min(width - 1, x + span)],
+                row[std::max(0, x - span - 1)], row[std::min(width - 1, x + span + 1)]);
         }
-        for (float& entry : table) entry /= peak;
-        return table;
-    }();
-    const float position = unit(fraction) * 255;
-    const int first = static_cast<int>(position);
-    return std::lerp(samples[first], samples[std::min(first + 1, 255)], position - first);
+    }
+    for (int y = 0; y < height; ++y) {
+        const auto offset = static_cast<size_t>(y) * width;
+        const auto row = [&](int index) {
+            return horizontal.data() + static_cast<size_t>(std::clamp(index, 0, height - 1)) * width;
+        };
+        const auto* upper = row(y - span);
+        const auto* lower = row(y + span);
+        const auto* farUpper = row(y - span - 1);
+        const auto* farLower = row(y + span + 1);
+        for (int x = 0; x < width; ++x) {
+            result[offset + x] = average(horizontal[offset + x], upper[x], lower[x], farUpper[x], farLower[x]);
+        }
+    }
+    return result;
 }
 
 }
@@ -167,7 +206,7 @@ Rect intersection(Rect a, Rect b) {
 }
 
 Color mix(Color a, Color b, float t) {
-    return {std::lerp(a.r, b.r, t), std::lerp(a.g, b.g, t), std::lerp(a.b, b.b, t), std::lerp(a.a, b.a, t)};
+    return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t};
 }
 
 void Paint::begin(int pixelWidth, int pixelHeight, float displayScale, Color color) {
@@ -188,7 +227,8 @@ Rect Paint::clip(Rect rect) {
 void Paint::blend(int x, int y, Color color, float coverage) {
     auto& destination = buffer[static_cast<size_t>(y) * width + x];
     const float a = unit(coverage * color.a);
-    destination = packed(mix(rgb(destination), color, a));
+    if (a >= 1) destination = packed(color);
+    else if (a > 0) destination = packed(mix(rgb(destination), color, a));
 }
 
 float Paint::measure(std::string_view value, float size, Face face) const {
@@ -315,16 +355,32 @@ void Paint::shadow(Rect rect, float radius, float blur, Color color) {
 void Paint::sprite(const unsigned char* source, int stride, Rect crop, Rect rect, Color color, bool tint) {
     if (rect.w <= 0 || rect.h <= 0) return;
     const auto area = pixelRect(rect, limit, scale, width, height);
+    const float stepX = crop.w / (rect.w * scale);
+    const float stepY = crop.h / (rect.h * scale);
     for (int py = area.top; py < area.bottom; ++py) {
-        const float y = unit(((py + .5f) / scale - rect.y) / rect.h);
-        const int iy = int(crop.y + std::clamp(y * crop.h, 0.f, crop.h - 1));
+        const float top = std::max(crop.y, crop.y + (py - rect.y * scale) * stepY);
+        const float bottom = std::min(crop.bottom(), crop.y + (py + 1 - rect.y * scale) * stepY);
         for (int px = area.left; px < area.right; ++px) {
-            const float x = unit(((px + .5f) / scale - rect.x) / rect.w);
-            const int ix = int(crop.x + std::clamp(x * crop.w, 0.f, crop.w - 1));
-            const auto* pixel = source + 4 * (iy * stride + ix);
-            if (pixel[3] != 0) {
-                const Color ink = tint ? color : Color{float(pixel[0]), float(pixel[1]), float(pixel[2]), 1};
-                blend(px, py, ink, float(pixel[3]) / 255);
+            const float left = std::max(crop.x, crop.x + (px - rect.x * scale) * stepX);
+            const float right = std::min(crop.right(), crop.x + (px + 1 - rect.x * scale) * stepX);
+            float alpha = 0, red = 0, green = 0, blue = 0;
+            for (int row = int(top); row < bottom; ++row) {
+                const float coverageY = std::min(bottom, float(row + 1)) - std::max(top, float(row));
+                for (int column = int(left); column < right; ++column) {
+                    const float coverageX = std::min(right, float(column + 1)) - std::max(left, float(column));
+                    const auto* pixel = source + 4 * (row * stride + column);
+                    const float opacity = pixel[3] * coverageX * coverageY;
+                    alpha += opacity;
+                    if (!tint) {
+                        red += pixel[0] * opacity;
+                        green += pixel[1] * opacity;
+                        blue += pixel[2] * opacity;
+                    }
+                }
+            }
+            if (alpha > 0) {
+                const auto ink = tint ? color : Color{red / alpha, green / alpha, blue / alpha, 1};
+                blend(px, py, ink, alpha / (255 * stepX * stepY));
             }
         }
     }
@@ -368,6 +424,31 @@ void Paint::wallpaper(int scene, Rect rect, float radius) {
     if (area.right <= area.left || area.bottom <= area.top) return;
     const auto& image = picture(scene);
     const float fit = std::max(rect.w / image.width, rect.h / image.height);
+    const int columns = area.right - area.left, rows = area.bottom - area.top;
+    WallpaperFrame* frame = nullptr;
+    if (radius <= 0) {
+        const float offsetX = (area.left + .5f) / scale - rect.cx();
+        const float offsetY = (area.top + .5f) / scale - rect.cy();
+        for (const auto& saved : wallpaperFrames) {
+            if (saved.scene != scene || saved.width != columns || saved.height != rows ||
+                saved.offsetX != offsetX || saved.offsetY != offsetY || saved.fit != fit || saved.scale != scale) continue;
+            for (int row = 0; row < rows; ++row) {
+                const auto source = saved.pixels.data() + static_cast<size_t>(row) * columns;
+                const auto destination = buffer.data() + static_cast<size_t>(area.top + row) * width + area.left;
+                std::copy_n(source, columns, destination);
+            }
+            return;
+        }
+        frame = &wallpaperFrames[nextWallpaper++ % wallpaperFrames.size()];
+        frame->scene = scene;
+        frame->width = columns;
+        frame->height = rows;
+        frame->offsetX = offsetX;
+        frame->offsetY = offsetY;
+        frame->fit = fit;
+        frame->scale = scale;
+        frame->pixels.resize(static_cast<size_t>(columns) * rows);
+    }
     for (int py = area.top; py < area.bottom; ++py) {
         const float y = (py + 0.5f) / scale;
         const float iy = std::clamp((y - rect.cy()) / fit + image.height / 2.f - 0.5f, 0.f, float(image.height - 1));
@@ -386,15 +467,27 @@ void Paint::wallpaper(int scene, Rect rect, float radius) {
                 return std::lerp(std::lerp(float(a[left * 3 + channel]), float(a[right * 3 + channel]), fx),
                                  std::lerp(float(b[left * 3 + channel]), float(b[right * 3 + channel]), fx), fy);
             };
-            blend(px, py, {sample(0), sample(1), sample(2), 1}, coverage);
+            const Color color{sample(0), sample(1), sample(2), 1};
+            if (frame) {
+                const auto pixel = packed(color);
+                buffer[static_cast<size_t>(py) * width + px] = pixel;
+                frame->pixels[static_cast<size_t>(py - area.top) * columns + px - area.left] = pixel;
+            } else {
+                blend(px, py, color, coverage);
+            }
         }
     }
 }
 
 void Paint::glass(Rect rect, float radius, Color tint, float blur, float depth,
                   float bend, float split, float zoom, float shine, float saturation, float backdropScale,
-                  float angle, float exponent) {
+                  float angle, float exponent, float gain, RimLight rim) {
     if (rect.w <= 0 || rect.h <= 0) return;
+    if (angle == 0 && exponent == 2 && backdropScale == 1 && tint.a == 1 &&
+        (shine == 0 || (tint.r == 255 && tint.g == 255 && tint.b == 255))) {
+        fill(rect, radius, tint);
+        return;
+    }
     radius = std::clamp(radius, 0.f, std::min(rect.w, rect.h) / 2);
     const float cosine = std::cos(angle), sine = std::sin(angle);
     const float spreadX = rect.w * std::abs(cosine) + rect.h * std::abs(sine);
@@ -403,26 +496,61 @@ void Paint::glass(Rect rect, float radius, Color tint, float blur, float depth,
     const auto region = pixelRect(envelope, limit, scale, width, height);
     if (region.right <= region.left || region.bottom <= region.top) return;
 
-    int margin = static_cast<int>(std::ceil((std::abs(depth * bend) * 1.5f + blur * 3.f + 2.f) * scale));
+    const float dispersion = .2f * split;
+    int margin = static_cast<int>(std::ceil((std::abs(depth * bend) * (1 + std::abs(dispersion)) + blur * 3.f + 2.f) * scale));
     if (zoom < 1) margin += static_cast<int>(std::ceil(std::max(rect.w, rect.h) * (1 / zoom - 1) * scale));
     const int left = std::max(0, region.left - margin), top = std::max(0, region.top - margin);
     const int cols = std::min(width, region.right + margin) - left;
     const int rows = std::min(height, region.bottom + margin) - top;
+    const int outWidth = region.right - region.left, outHeight = region.bottom - region.top;
+    const auto parameters = std::array{rect.x, rect.y, rect.w, rect.h, radius, tint.r, tint.g, tint.b, tint.a,
+        blur, depth, bend, split, zoom, shine, saturation, backdropScale, angle, exponent, gain, scale,
+        static_cast<float>(rim), float(region.left), float(region.top), float(outWidth), float(outHeight),
+        float(left), float(top), float(cols), float(rows)};
+    GlassFrame* frame = nullptr;
+    if (static_cast<size_t>(outWidth) * outHeight >= 4096) {
+        for (auto& saved : glassFrames) {
+            if (saved.backdrop.empty() || saved.parameters != parameters) continue;
+            frame = &saved;
+            bool sameBackdrop = true;
+            for (int row = 0; row < rows && sameBackdrop; ++row) {
+                const auto current = buffer.data() + static_cast<size_t>(top + row) * width + left;
+                const auto previous = saved.backdrop.data() + static_cast<size_t>(row) * cols;
+                sameBackdrop = std::equal(current, current + cols, previous);
+            }
+            if (!sameBackdrop) break;
+            for (int row = 0; row < outHeight; ++row) {
+                const auto source = saved.pixels.data() + static_cast<size_t>(row) * outWidth;
+                const auto destination = buffer.data() + static_cast<size_t>(region.top + row) * width + region.left;
+                std::copy_n(source, outWidth, destination);
+            }
+            return;
+        }
+        if (!frame) frame = &glassFrames[nextGlass++ % glassFrames.size()];
+    }
     std::vector<std::uint32_t> source(static_cast<size_t>(cols) * rows);
     for (int row = 0; row < rows; ++row) {
         const auto begin = buffer.begin() + static_cast<size_t>(top + row) * width + left;
         std::copy_n(begin, cols, source.begin() + static_cast<size_t>(row) * cols);
     }
 
-    const auto at = [&](float x, float y) {
+    const auto at = [&](const std::vector<std::uint32_t>& image, float x, float y) {
         x = std::clamp(x * scale - left - .5f, 0.f, float(cols - 1));
         y = std::clamp(y * scale - top - .5f, 0.f, float(rows - 1));
         const int ix = int(x), iy = int(y);
         const int nextX = std::min(ix + 1, cols - 1), nextY = std::min(iy + 1, rows - 1);
-        const auto a = mix(rgb(source[iy * cols + ix]), rgb(source[iy * cols + nextX]), x - ix);
-        const auto b = mix(rgb(source[nextY * cols + ix]), rgb(source[nextY * cols + nextX]), x - ix);
+        const auto a = mix(rgb(image[iy * cols + ix]), rgb(image[iy * cols + nextX]), x - ix);
+        const auto b = mix(rgb(image[nextY * cols + ix]), rgb(image[nextY * cols + nextX]), x - ix);
         return mix(a, b, y - iy);
     };
+
+    const float round = std::clamp(std::max(radius, depth), 0.f, std::min(rect.w, rect.h) / 2);
+    const float maximumFrost = std::abs(depth * bend * dispersion) / 7.5f;
+    const auto frosted = blur * scale > .5f ? frostBackdrop(source, cols, rows, blur * scale * 1.25f) :
+        std::vector<std::uint32_t>{};
+    const auto spectralFrost = maximumFrost > std::max(blur, .5f / scale) ?
+        frostBackdrop(source, cols, rows, maximumFrost * scale * 1.25f) : std::vector<std::uint32_t>{};
+    const auto& backdrop = frosted.empty() ? source : frosted;
 
     for (int py = region.top; py < region.bottom; ++py) {
         const float y = (py + 0.5f) / scale;
@@ -434,36 +562,65 @@ void Paint::glass(Rect rect, float radius, Color tint, float blur, float depth,
             const float coverage = unit(.5f - distance * scale);
             if (coverage == 0) continue;
 
-            const float round = std::clamp(std::max(radius, depth), 0.f, std::min(rect.w, rect.h) / 2);
             const float qx = std::abs(localX) - rect.w / 2 + round;
             const float qy = std::abs(localY) - rect.h / 2 + round;
-            const float nx = qx > 0 && qy > 0 ? qx / std::hypot(qx, qy) : float(qx > qy);
-            const float ny = qx > 0 && qy > 0 ? qy / std::hypot(qx, qy) : float(qx <= qy);
-            const float pull = depth > 0 ? bezel(-distance / depth) * depth * bend : 0;
-            const float localDx = std::copysign(nx, localX) * pull;
-            const float localDy = std::copysign(ny, localY) * pull;
-            const float dx = cosine * localDx - sine * localDy;
-            const float dy = sine * localDx + cosine * localDy;
-            const float ox = rect.cx() + (x - rect.cx()) / zoom;
-            const float oy = rect.cy() + (y - rect.cy()) / zoom;
-            const auto base = at(ox - dx, oy - dy);
-            auto color = base;
-            if (split != 0 && pull != 0) {
-                color.r = at(ox - dx * (1 + .2f * split), oy - dy * (1 + .2f * split)).r;
-                color.g = at(ox - dx * (1 + .1f * split), oy - dy * (1 + .1f * split)).g;
+            float localNx = float(qx > qy);
+            float localNy = float(qx <= qy);
+            if (qx > 0 && qy > 0) {
+                const float most = std::max(qx, qy);
+                const float facingX = exponent == 2 ? qx : std::pow(qx / most, exponent - 1);
+                const float facingY = exponent == 2 ? qy : std::pow(qy / most, exponent - 1);
+                const float length = std::hypot(facingX, facingY);
+                localNx = facingX / length;
+                localNy = facingY / length;
             }
-            if (blur > 0) {
-                const auto side = mix(at(ox - dx - blur, oy - dy), at(ox - dx + blur, oy - dy), .5f);
-                const auto topBottom = mix(at(ox - dx, oy - dy - blur), at(ox - dx, oy - dy + blur), .5f);
-                color = mix(color, mix(side, topBottom, .5f), .55f);
+
+            localNx = std::copysign(localNx, localX);
+            localNy = std::copysign(localNy, localY);
+            const float nx = cosine * localNx - sine * localNy;
+            const float ny = sine * localNx + cosine * localNy;
+            const float fraction = unit(-distance / std::max(depth, .001f));
+            const float pull = depth * bend * (1 - std::sqrt((2 - fraction) * fraction));
+            const float ox = rect.cx() + (x - rect.cx()) / zoom - nx * pull;
+            const float oy = rect.cy() + (y - rect.cy()) / zoom - ny * pull;
+            const float spread = pull * dispersion;
+            Color color = tint.alpha(1);
+            if (tint.a < 1) {
+                // Match the Web optics shader's wavelength weights and color finish.
+                if (std::abs(spread * scale) < .2f) color = at(backdrop, ox, oy);
+                else {
+                    const float frost = spectralFrost.empty() ? 0 : unit((std::abs(spread) / 7.5f - blur) /
+                                                                            (maximumFrost - blur));
+                    const auto read = [&](float offset) {
+                        const float sx = ox + nx * spread * offset, sy = oy + ny * spread * offset;
+                        const auto sampled = at(backdrop, sx, sy);
+                        return frost > 0 ? mix(sampled, at(spectralFrost, sx, sy), frost) : sampled;
+                    };
+                    const auto a = read(1), b = read(.6667f), c = read(.3333f), d = read(0);
+                    const auto e = read(-.3333f), f = read(-.6667f), g = read(-1);
+                    color = {(a.r + b.r * .6667f + c.r * .3333f) * .5f,
+                             (b.g * .3333f + c.g * .6667f + d.g + e.g * .6667f + f.g * .3333f) / 3,
+                             (e.b * .3333f + f.b * .6667f + g.b) * .5f, 1};
+                }
+                color.r = std::min(255.f, color.r * gain);
+                color.g = std::min(255.f, color.g * gain);
+                color.b = std::min(255.f, color.b * gain);
+                const float gray = .2126f * color.r + .7152f * color.g + .0722f * color.b;
+                color = mix({gray, gray, gray, 1}, color, saturation);
+                color = mix({std::clamp(color.r, 0.f, 255.f), std::clamp(color.g, 0.f, 255.f),
+                             std::clamp(color.b, 0.f, 255.f), 1}, tint, tint.a);
             }
-            const float gray = .213f * color.r + .715f * color.g + .072f * color.b;
-            color = mix({gray, gray, gray, 1}, color, saturation);
-            color = mix(color, tint, tint.a).alpha(1);
-            const float light = unit(1 + distance / 2.2f) * shine * (.24f + .76f * ny);
-            const Color highlight = y < rect.cy() ? rgb(0xffffff) : rgb(0xe4e2df);
-            color = mix(color, highlight, light);
-            blend(px, py, color, coverage * backdropScale);
+            const float light = rimLight(rim, distance, nx, ny, std::min(rect.w, rect.h), shine);
+            blend(px, py, mix(color, rgb(0xffffff), light).alpha(1), coverage * backdropScale);
+        }
+    }
+    if (frame) {
+        frame->parameters = parameters;
+        frame->backdrop = std::move(source);
+        frame->pixels.resize(static_cast<size_t>(outWidth) * outHeight);
+        for (int row = 0; row < outHeight; ++row) {
+            const auto current = buffer.data() + static_cast<size_t>(region.top + row) * width + region.left;
+            std::copy_n(current, outWidth, frame->pixels.data() + static_cast<size_t>(row) * outWidth);
         }
     }
 }

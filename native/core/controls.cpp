@@ -12,7 +12,7 @@ Palette palette(bool dark) {
                   rgb(0x0091ff), rgb(0xebebf5, .3f), rgb(0xffffff, .145f)}
         : Palette{rgb(0xffffff), rgb(0x0a0a0a), rgb(0x6b6b70), rgb(0xe7e7ea), rgb(0xf6f6f7),
                   rgb(0xffffff, .55f), rgb(0xffffff, .36f), rgb(0x000000, .105f),
-                  rgb(0x007aff), rgb(0x787880, .28f), rgb(0, .08f)};
+                  rgb(0x0088ff), rgb(0x787880, .28f), rgb(0, .08f)};
 }
 
 bool Showcase::isHeld(Action action, int demo, int item) const {
@@ -71,7 +71,7 @@ void Showcase::button(Rect box, std::string_view label, Action action, int demo,
 }
 
 void Showcase::icon(std::string_view kind, Rect box, Color color, float thickness) {
-    const auto name = kind == "◐" ? std::string_view("halves") : kind == "☰" ? std::string_view("sidebar") : kind;
+    const auto name = kind == "◐" ? std::string_view("halves") : kind == "☰" ? std::string_view("sidebar-trigger") : kind;
     if (paint.symbol(name, box, color)) return;
     const auto stroke = [&](float x1, float y1, float x2, float y2) {
         paint.line(box.x + x1 * box.w, box.y + y1 * box.h, box.x + x2 * box.w, box.y + y2 * box.h, thickness, color);
@@ -171,47 +171,56 @@ void Showcase::slider(Rect box, int demo, int item, std::string_view label, floa
     const float fraction = std::clamp((state.values[item] - min) / (max - min), 0.f, 1.f);
     const float lift = state.pressedAction == Action::Slider && state.pressedItem == item ?
                        std::clamp(float(state.lift.value), 0.f, 1.f) : 0;
-    const Rect track{box.x + 16, box.y + 21, box.w - 32, 6};
-    paint.fill(track, 3, p.track);
-    paint.fill({track.x, track.y, track.w * fraction, track.h}, 3, p.fill);
-    const float center = track.x + track.w * fraction;
-    Rect thumb{center - 18, track.cy() - 12, 36, 24};
-    thumb = thumb.scaled(1 + .45f * lift, 1 + .53f * lift);
-    paint.shadow({thumb.x, thumb.y + 4, thumb.w, thumb.h}, thumb.h / 2, 7, rgb(0, .16f));
-    paint.glass(thumb, thumb.h / 2, rgb(0xffffff, 1 - .9f * lift), 2 - 1.5f * lift, 8, 1.5f, 1, 1, .55f);
+    const Rect track{box.x, box.y + 17, box.w, 6};
+    const float halfThumb = sliderThumbWidth / 2;
+    const float progress = halfThumb + std::max(0.f, track.w - sliderThumbWidth) * fraction;
+    paint.fill(track, 3, rgb(inStage ? 0xffffff : 0, .1f));
+    paint.fill({track.x, track.y, progress, track.h}, 3, p.fill);
+    Rect thumb{track.x + progress - halfThumb, track.cy() - 12, sliderThumbWidth, 24};
+    const float growth = 1 + (2.f / 3) * lift;
+    thumb = thumb.scaled(growth, growth);
+    paint.shadow({thumb.x, thumb.y + 3.6f * growth, thumb.w, thumb.h}, thumb.h / 2, 8.5f * growth, rgb(0, .10f));
+    paint.glass(thumb, thumb.h / 2, rgb(0xffffff, 1 - .95f * lift), std::lerp(2.f, .3f, lift),
+                thumb.h * .15f, 2.6f, -.4f, 1 + .08f * lift, .9f * lift);
     add({box, Action::Slider, demo, item, std::string(label), min, max, step});
 }
 
 void Showcase::segments(Rect box, int demo, Action action, int selected, const std::vector<std::string_view>& choices, bool icons) {
     if (choices.empty()) return;
     const auto p = palette(inStage);
-    const float inset = icons ? 4.f : 2.f;
-    const float bw = (box.w - (2 * inset)) / choices.size();
-    if (icons) paint.glass(box, box.h / 2, rgb(0xffffff, .12f), 3, 7, .9f, .5f, 1, .32f);
-    else paint.fill(box, box.h / 2, rgb(0x767680, inStage ? .25f : .16f));
-    const bool animated = action == Action::Segment && demo >= 0;
-    const float offset = animated ? float(demos[demo].pick.value) : float(selected);
-    const float lift = animated && demos[demo].pressedAction == Action::Segment ?
-                       std::clamp(float(demos[demo].lift.value), 0.f, 1.f) : 0;
-    auto held = Rect{box.x + inset + bw * offset, box.y + inset, bw, box.h - 2 * inset};
-    if (lift > 0) {
-        held = held.scaled(1 + .18f * lift, 1 + .38f * lift);
-        paint.glass(held, held.h / 2, p.clear, 1, 9, 1.3f, 1.2f, 1, .58f);
+    const float inset = icons ? 4.f : 0.f;
+    const float slotWidth = (box.w - 2 * inset) / choices.size();
+    if (!icons && !inStage) {
+        paint.fill(box, box.h / 2, rgb(0x767680, .13f));
     } else {
-        if (!icons && !inStage) paint.shadow(held, held.h / 2, 2.2f, rgb(0x000000, .12f));
-        paint.fill(held, held.h / 2, icons ? rgb(0, .25f) : inStage ? rgb(0xebebf5, .3f) : rgb(0xffffff));
+        const auto tint = inStage ? rgb(0x6e6e6e, .35f) : rgb(0xfcfcfc, .5f);
+        paint.glass(box, box.h / 2, tint, 3, std::min(.3f * box.h, 36.f), 1, .6f, 1,
+                    inStage ? .27f : .5f, inStage ? 1.7f : 1.95f, 1, 0, 2, inStage ? 1.1f : 1.f, RimLight::Along);
+        paint.outline(box, box.h / 2, .5f, rgb(0, inStage ? .2f : .06f));
+    }
+    const bool animated = demo >= 0;
+    const float offset = animated ? float((action == Action::Tab ? demos[demo].previewPick : demos[demo].pick).value) : float(selected);
+    const float lift = animated && demos[demo].pressedAction == action ?
+                       std::clamp(float(demos[demo].lift.value), 0.f, 1.f) : 0;
+    auto held = Rect{box.x + inset + slotWidth * offset, box.y + inset, slotWidth, box.h - 2 * inset};
+    if (!icons) held = held.inset(2, 2);
+    if (lift > 0) {
+        held = held.inset(-12 * lift, -8 * lift);
+        paint.glass(held, held.h / 2, p.clear.alpha(p.clear.a * lift), 1, 9, 1.3f * lift, 1.2f, 1, .58f * lift);
+    } else {
+        paint.fill(held, held.h / 2, icons ? rgb(0, inStage ? .25f : .1f) : inStage ? rgb(0xebebf5, .3f) : rgb(0xffffff));
     }
     for (int i = 0; i < static_cast<int>(choices.size()); ++i) {
-        const Rect item{box.x + inset + bw * i, box.y + inset, bw, box.h - 2 * inset};
+        const Rect item{box.x + inset + slotWidth * i, box.y + inset, slotWidth, box.h - 2 * inset};
         if (icons) {
-            constexpr std::string_view names[]{"home", "search", "library"};
-            const auto ink = i == selected ? p.fill : p.foreground;
-            icon(names[i % 3], {item.cx() - 12, item.y + 5, 24, 24}, ink, 1.8f);
-            paint.center(choices[i], {item.x, item.y + 28, item.w, 19}, 11, ink, i == selected ? Medium : Regular);
+            constexpr std::string_view names[]{"tab-home", "tab-search", "tab-library"};
+            const auto ink = i == selected ? (inStage ? mix(p.fill, rgb(0xffffff), .18f) : mix(p.fill, rgb(0), .08f)) : p.foreground;
+            icon(names[i % 3], {item.cx() - 13, item.y + 4.25f, 26, 26}, ink);
+            paint.text(choices[i], item.cx() - paint.measure(choices[i], 10, Medium) / 2, item.y + 40.75f, 10, ink, Medium);
         } else {
             paint.center(choices[i], item, 13, p.foreground, i == selected ? Medium : Regular);
         }
-        hit(action, demo, i, item, choices[i]);
+        add({item, action, demo, i, std::string(choices[i]), 0, 1, .01f, static_cast<int>(choices.size())});
     }
 }
 

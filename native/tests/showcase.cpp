@@ -84,7 +84,15 @@ int main(int argc, char** argv) {
     press(app.get(), 659, 406);
     require(before != at(30.08), "Switch click did not change its animated frame");
     require(liquidui_route(app.get(), "/"), "Home route missing");
-    liquidui_draw(app.get(), 390, 844, 1, 31);
+    liquidui_reduce_motion(app.get(), 1);
+    auto phone = [&](double time) { return liquidui_draw(app.get(), 390, 844, 1, time); };
+    const auto preview = signature(phone(31), 390 * 844);
+    liquidui_pointer(app.get(), LUI_DOWN, 70, 278, 1);
+    liquidui_pointer(app.get(), LUI_MOVE, 159, 278, 1);
+    liquidui_pointer(app.get(), LUI_UP, 159, 320, 1);
+    require(signature(phone(31.1), 390 * 844) != preview, "Dragging the preview selector did not open Code");
+    press(app.get(), 70, 278, 1);
+    require(signature(phone(31.2), 390 * 844) == preview, "Returning to Preview did not restore its original frame");
     require(liquidui_key(app.get(), LUI_SLASH, 0), "Search shortcut not accepted");
     liquidui_text(app.get(), "Sheet");
     LiquidUIField field{};

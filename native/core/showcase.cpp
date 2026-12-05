@@ -16,6 +16,10 @@ constexpr float sidebarWidth = 248;
 constexpr float headerHeight = 60;
 constexpr double longPress = .48;
 
+float sliderFraction(Rect box, float x) {
+    return (x - box.x - sliderThumbWidth / 2) / std::max(1.f, box.w - sliderThumbWidth);
+}
+
 std::string lowercase(std::string_view value) {
     std::string result(value);
     for (char& letter : result) letter = static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
@@ -127,7 +131,11 @@ void Showcase::activate(const Hit& hit, float x, float y) {
         case Action::Project: url = "https://github.com/0kzh/glisse"; break;
         case Action::Credit: url = "https://kelvinzhang.com"; break;
         case Action::Sidebar: if (wide) sidebarOpen = !sidebarOpen; else mobileOpen = !mobileOpen; break;
-        case Action::Tab: state->code = hit.item != 0; state->copied = false; break;
+        case Action::Tab:
+            state->code = hit.item != 0;
+            state->previewPick.to(hit.item, reduced);
+            state->copied = false;
+            break;
         case Action::Scene: state->scene = hit.item; break;
         case Action::Copy:
             if (state) {
@@ -154,7 +162,7 @@ void Showcase::activate(const Hit& hit, float x, float y) {
             if (hit.item == 2 && id == "checkbox") state->panel = 1;
             break;
         case Action::Slider:
-            adjust(hit, (x - hit.box.x - 16) / std::max(1.f, hit.box.w - 32));
+            adjust(hit, sliderFraction(hit.box, x));
             break;
         case Action::Segment:
             state->selection = hit.item;
@@ -210,6 +218,7 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
         pressed = hovered == hits.rend() ? std::optional<Hit>{} : *hovered;
         touching = touch;
         scrollGesture = false;
+        segmentDrag = false;
         touchX = x; touchY = y; previousY = y;
         downAt = now;
         repeatedAt = now + .43;
@@ -221,19 +230,30 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
             demo.pressedItem = pressed->item;
             demo.pressedByTouch = touch;
             demo.lift.to(1, reduced);
+            if (pressed->segmentCount > 0) {
+                auto& spring = pressed->action == Action::Tab ? demo.previewPick : demo.pick;
+                spring.to(pressed->item, reduced);
+            }
         }
         return;
     }
 
+    const auto segmentAt = [&] {
+        const auto& item = *pressed;
+        const float delta = (x - touchX) / std::max(1.f, item.box.w);
+        return std::clamp(item.item + delta, 0.f, float(item.segmentCount - 1));
+    };
     if (event == LUI_MOVE) {
         if (!pressed && !touching) return;
         const float dy = y - previousY, dx = x - touchX;
         const bool horizontal = std::abs(dx) > 6 && std::abs(dx) > std::abs(y - touchY);
+        const bool onSegment = pressed && pressed->segmentCount > 0;
+        if (onSegment && (horizontal || (!touch && std::abs(dx) > 6))) segmentDrag = true;
         const bool gesture = pressed && (pressed->action == Action::Lens || pressed->action == Action::Slider ||
-            ((pressed->action == Action::Toggle || pressed->action == Action::Segment) && horizontal));
+            segmentDrag || (pressed->action == Action::Toggle && horizontal));
         if (gesture && !scrollGesture) {
             auto& state = demos[pressed->demo];
-            if (pressed->action == Action::Slider) adjust(*pressed, (x - pressed->box.x - 16) / std::max(1.f, pressed->box.w - 32));
+            if (pressed->action == Action::Slider) adjust(*pressed, sliderFraction(pressed->box, x));
             if (pressed->action == Action::Lens) {
                 state.lensX += dx;
                 state.lensY += dy;
@@ -242,9 +262,9 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
             if (pressed->action == Action::Toggle && pressed->item == 0) {
                 state.position.to(std::clamp((x - pressed->box.x - 16) / (pressed->box.w - 32), 0.f, 1.f), true);
             }
-            if (pressed->action == Action::Segment && hovered != hits.rend() &&
-                hovered->action == Action::Segment && hovered->demo == pressed->demo) {
-                state.pick.to(hovered->item, reduced);
+            if (segmentDrag) {
+                auto& spring = pressed->action == Action::Tab ? state.previewPick : state.pick;
+                spring.to(segmentAt(), reduced);
             }
         } else if (touching && (scrollGesture || (std::abs(y - touchY) > 6 && std::abs(y - touchY) >= std::abs(dx)))) {
             scrollGesture = true;
@@ -264,6 +284,11 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
     if (pressed) {
         const auto held = *pressed;
         if (held.demo >= 0) demos[held.demo].lift.to(0, reduced);
+        if (held.segmentCount > 0) {
+            auto& state = demos[held.demo];
+            auto& spring = held.action == Action::Tab ? state.previewPick : state.pick;
+            spring.to(held.action == Action::Tab ? int(state.code) : state.selection, reduced);
+        }
         if (!scrollGesture && event == LUI_UP) {
             const bool draggedSwitch = held.action == Action::Toggle && held.item == 0 &&
                                        std::abs(x - touchX) > 6 && std::abs(x - touchX) > std::abs(y - touchY);
@@ -271,10 +296,19 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
                 auto& state = demos[held.demo];
                 state.check[0] = state.position.value >= .5;
                 state.position.to(state.check[0], reduced);
-            } else if (held.action == Action::Segment && hovered != hits.rend() &&
-                       hovered->action == Action::Segment && hovered->demo == held.demo) {
-                focus = *hovered;
-                activate(*hovered, x, y);
+            } else if (held.segmentCount > 0 && (segmentDrag ||
+                       (y >= held.box.y - 24 && y <= held.box.bottom() + 24))) {
+                const int item = static_cast<int>(std::round(segmentAt()));
+                const float center = held.box.cx() + (item - held.item) * held.box.w;
+                const auto next = std::find_if(hits.rbegin(), hits.rend(), [&](const Hit& candidate) {
+                    return candidate.demo == held.demo && candidate.action == held.action &&
+                           candidate.segmentCount == held.segmentCount && candidate.item == item &&
+                           candidate.box.contains(center, held.box.cy());
+                });
+                if (next != hits.rend()) {
+                    focus = *next;
+                    activate(*next, x, y);
+                }
             } else if ((held.action == Action::Slider || (held.action != Action::Context && held.box.contains(x, y))) &&
                        (held.action != Action::Step || repeatedAt <= downAt + .43)) {
                 focus = held;
@@ -287,6 +321,7 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
     pressed.reset();
     touching = false;
     scrollGesture = false;
+    segmentDrag = false;
 }
 
 void Showcase::scrollAt(float x, float y, float delta) {
@@ -475,7 +510,7 @@ void Showcase::toolbar(float column, float width, float top) {
         const float opacity = .87f * (1 - i / 24.f);
         paint.fill({column, float(i * 3), width, 3}, 0, p.background.alpha(opacity));
     }
-    if (!hasSide) button({20, 12, 38, 36}, "☰", Action::Sidebar, -1);
+    if (!hasSide) button({24, 16, 36, 36}, "☰", Action::Sidebar, -1);
     if (top > 64) paint.text(pages[page].title, std::max(73.f, column + 28), 37, 17, p.foreground, Semibold);
     const Rect group{paint.bounds().w - 180, 16, 156, 36};
     paint.glass(group, 17, p.glass, 3.0f, 6, .9f, .55f, 1, .35f);
@@ -551,7 +586,7 @@ float Showcase::preview(int index, float x, float y, float width) {
     }
     const Rect bar{x + 1, y + 1, width - 2, 44};
     paint.fill(bar, 0, p.background);
-    segments({bar.x + 8, bar.y + 6, 168, 32}, index, Action::Tab, demo.code ? 1 : 0, {"Preview", "Code"});
+    segments({bar.x + 8, bar.y + 5.5f, 168, 32}, index, Action::Tab, demo.code ? 1 : 0, {"Preview", "Code"});
     paint.fill({bar.x, bar.bottom() - 1, bar.w, 1}, 0, p.line);
     if (demo.code) return codeBlock(spec.code, index, x, bar.bottom(), width) + 28;
     if (!spec.window && (spec.excludedScenes & 15u) != 15) {
@@ -674,13 +709,19 @@ void Showcase::draw(int pixelWidth, int pixelHeight, float scale, double time) {
     }
     for (auto& demo : demos) {
         const bool pressingGlass = demo.pressedAction == Action::Press || demo.pressedAction == Action::Open;
+        const bool pressingSegment = demo.pressedAction == Action::Segment || demo.pressedAction == Action::Tab;
         const double stiffness = pressingGlass ?
-            (demo.pressedByTouch ? (demo.lift.target ? 515 : 250) : (demo.lift.target ? 417.6 : 230)) : 2000;
+            (demo.pressedByTouch ? (demo.lift.target ? 515 : 250) : (demo.lift.target ? 417.6 : 230)) :
+            pressingSegment ? (demo.lift.target ? 576 : 676) : 2000;
         const double damping = pressingGlass ?
-            (demo.pressedByTouch ? (demo.lift.target ? 27.3 : 11.8) : (demo.lift.target ? 29.2 : 23.7)) : 80;
+            (demo.pressedByTouch ? (demo.lift.target ? 27.3 : 11.8) : (demo.lift.target ? 29.2 : 23.7)) :
+            pressingSegment ? (demo.lift.target ? 44.2 : 47.8) : 80;
         moving |= demo.lift.step(elapsed, stiffness, damping);
         moving |= demo.position.step(elapsed, 1000, 80);
-        moving |= demo.pick.step(elapsed, 1024, 58.9);
+        const bool holdingSegment = pressingSegment && demo.lift.target > 0;
+        const bool inPreviewTabs = demo.pressedAction == Action::Tab;
+        moving |= demo.pick.step(elapsed, holdingSegment && !inPreviewTabs ? 2500 : 1024, holdingSegment && !inPreviewTabs ? 94 : 58.9);
+        moving |= demo.previewPick.step(elapsed, holdingSegment && inPreviewTabs ? 2500 : 1024, holdingSegment && inPreviewTabs ? 94 : 58.9);
         if (demo.copied && now >= demo.loadingUntil) demo.copied = false;
         moving |= demo.copied;
     }

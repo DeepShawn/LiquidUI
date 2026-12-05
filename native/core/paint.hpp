@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string_view>
 #include <vector>
@@ -31,6 +32,7 @@ constexpr Color rgb(unsigned value, float a = 1) {
 Color mix(Color from, Color to, float amount);
 
 enum Face { Regular, Medium, Semibold, Monospace };
+enum class RimLight { Directional, Along };
 
 // A native raster surface. Coordinates stay in CSS pixels / dp / points.
 class Paint {
@@ -58,9 +60,21 @@ public:
     void glass(Rect rect, float radius, Color tint, float blur = 3, float depth = 9,
                float bend = 1.05f, float split = 0.6f, float zoom = 1,
                float shine = 0.36f, float saturation = 1.35f, float backdropScale = 1,
-               float angle = 0, float exponent = 2);
+               float angle = 0, float exponent = 2, float gain = 1,
+               RimLight rim = RimLight::Directional);
 
 private:
+    struct WallpaperFrame {
+        int scene = -1;
+        int width = 0, height = 0;
+        float offsetX = 0, offsetY = 0, fit = 0, scale = 0;
+        std::vector<std::uint32_t> pixels;
+    };
+    struct GlassFrame {
+        std::array<float, 30> parameters{};
+        std::vector<std::uint32_t> backdrop, pixels;
+    };
+
     void sprite(const unsigned char* source, int stride, Rect crop, Rect rect, Color color, bool tint);
     void blend(int x, int y, Color color, float coverage = 1);
     int width = 0;
@@ -68,6 +82,9 @@ private:
     float scale = 1;
     Rect limit{};
     std::vector<std::uint32_t> buffer;
+    std::array<WallpaperFrame, 4> wallpaperFrames;
+    std::array<GlassFrame, 8> glassFrames;
+    std::size_t nextWallpaper = 0, nextGlass = 0;
 };
 
 }

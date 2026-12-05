@@ -29,7 +29,11 @@
     "chevrons",
     "progress",
     "spinner",
-    "github"
+    "github",
+    "tab-home",
+    "tab-search",
+    "tab-library",
+    "sidebar-trigger"
   ],
   "routes": {
     "/": "book",
