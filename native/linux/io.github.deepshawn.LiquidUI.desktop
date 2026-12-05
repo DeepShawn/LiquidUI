@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=LiquidUI
+Comment=Native Liquid Glass component showcase
+Exec=LiquidUI
+Icon=io.github.deepshawn.LiquidUI
+Terminal=false
+Type=Application
+Categories=Development;Graphics;

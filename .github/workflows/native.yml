@@ -1,0 +1,142 @@
+name: Build native LiquidUI
+
+on:
+  push:
+    branches: [main]
+    paths: ['native/**', 'site/src/backdrops/**', '.github/workflows/native.yml']
+  pull_request:
+    paths: ['native/**', 'site/src/backdrops/**', '.github/workflows/native.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: Native ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, runner: ubuntu-24.04, artifact: LiquidUI-native-Linux-x64 }
+          - { name: Windows, runner: windows-2025, artifact: LiquidUI-native-Windows-x64 }
+          - { name: macOS, runner: macos-15, artifact: LiquidUI-native-macOS }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: native/tools/requirements.txt
+      - run: python -m pip install -r native/tools/requirements.txt
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev xvfb xauth
+      - if: runner.os != 'macOS'
+        run: cmake -S native -B native/build -DLIQUIDUI_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+      - if: runner.os == 'macOS'
+        run: >
+          cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
+          -DLIQUIDUI_BUILD_TESTS=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3
+          '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'
+      - run: cmake --build native/build --config Release --parallel 3
+      - run: ctest --test-dir native/build -C Release --output-on-failure
+      - if: runner.os == 'Linux'
+        name: Launch the GTK application
+        run: |
+          set +e
+          timeout 5s xvfb-run -a native/build/linux/LiquidUI
+          exit_code=$?
+          test "$exit_code" -eq 124
+      - if: runner.os == 'Linux'
+        run: |
+          mkdir -p native/build/release
+          cpack --config native/build/linux/CPackConfig.cmake -B native/build/release
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cmake --install native/build --config Release --prefix native/build/stage
+          New-Item -ItemType Directory -Force native/build/release | Out-Null
+          Compress-Archive -Path native/build/stage/* -DestinationPath native/build/release/LiquidUI-Windows-x64.zip
+      - if: runner.os == 'macOS'
+        run: |
+          mkdir -p native/build/release
+          codesign --force --sign - native/build/apple/LiquidUI.app
+          ditto -c -k --keepParent native/build/apple/LiquidUI.app native/build/release/LiquidUI-macOS-universal.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.artifact }}
+          path: native/build/release/*
+          if-no-files-found: error
+
+  android:
+    name: Native Android
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: native/tools/requirements.txt
+      - run: python -m pip install -r native/tools/requirements.txt
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '16111833'
+          packages: platform-tools platforms;android-36 build-tools;36.0.0 cmake;3.22.1 ndk;29.0.14206865
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - run: gradle --no-daemon --max-workers=2 :app:assembleDebug
+        working-directory: native/android
+      - uses: actions/upload-artifact@v6
+        with:
+          name: LiquidUI-native-Android-debug
+          path: native/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  ios:
+    name: Native iOS and iPadOS
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: native/tools/requirements.txt
+      - run: python -m pip install -r native/tools/requirements.txt
+      - run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+      - run: >
+          cmake -S native -B native/build -G Xcode -DCMAKE_SYSTEM_NAME=iOS
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=16.4 -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
+      - run: cmake --build native/build --config Release --parallel 3
+      - name: Package the unsigned app
+        run: |
+          mkdir -p native/build/release/Payload
+          cp -R native/build/apple/Release-iphoneos/LiquidUI.app native/build/release/Payload/
+          cd native/build/release
+          /usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily:0' Payload/LiquidUI.app/Info.plist | grep -x '1'
+          /usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily:1' Payload/LiquidUI.app/Info.plist | grep -x '2'
+          zip -qr LiquidUI-iOS-iPadOS-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v6
+        with:
+          name: LiquidUI-native-iOS-iPadOS-unsigned
+          path: native/build/release/*.ipa
+          if-no-files-found: error

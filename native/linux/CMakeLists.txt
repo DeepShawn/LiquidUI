@@ -1,0 +1,16 @@
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GTK3 REQUIRED IMPORTED_TARGET gtk+-3.0)
+add_executable(LiquidUI main.cpp)
+target_link_libraries(LiquidUI PRIVATE liquidui_core PkgConfig::GTK3)
+install(TARGETS LiquidUI RUNTIME DESTINATION bin)
+install(FILES io.github.deepshawn.LiquidUI.desktop DESTINATION share/applications)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../../site/public/icon-256.png"
+        DESTINATION share/icons/hicolor/256x256/apps RENAME io.github.deepshawn.LiquidUI.png)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../../LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts/OFL.txt"
+        DESTINATION share/doc/liquidui)
+set(CPACK_GENERATOR DEB)
+set(CPACK_PACKAGE_NAME LiquidUI)
+set(CPACK_PACKAGE_CONTACT "LiquidUI contributors")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "libgtk-3-0 (>= 3.24), libc6, libstdc++6")
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+include(CPack)
