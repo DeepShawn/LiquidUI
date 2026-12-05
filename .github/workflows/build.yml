@@ -16,6 +16,7 @@ concurrency:
 jobs:
   parity:
     name: React and Vue rendering parity
+    needs: [web, vue]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -35,6 +36,15 @@ jobs:
       - run: npm run build
       - run: npm run build --prefix vue
       - run: npm exec --prefix parity -- playwright install --with-deps chromium
+      - uses: actions/download-artifact@v8
+        with:
+          name: LiquidUI-web
+          path: site/dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: LiquidUI-vue-web
+          path: vue/example/dist
+      - run: npm run test:showcase --prefix parity
       - name: Compare synchronized frames with and without WebGL
         run: |
           npm test --prefix parity
@@ -73,6 +83,11 @@ jobs:
           name: LiquidUI-vue
           path: vue/*.tgz
           if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: LiquidUI-vue-web
+          path: vue/example/dist/
+          if-no-files-found: error
 
   web:
     runs-on: ubuntu-24.04
@@ -97,134 +112,4 @@ jobs:
         with:
           name: LiquidUI-web
           path: site/dist/
-          if-no-files-found: error
-
-  desktop:
-    name: ${{ matrix.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Windows x64
-            runner: windows-2025
-            arguments: --bundles nsis
-            artifact: LiquidUI-Windows-x64
-            path: src-tauri/target/release/bundle/nsis/*.exe
-          - name: macOS universal
-            runner: macos-15
-            arguments: --target universal-apple-darwin --bundles dmg
-            artifact: LiquidUI-macOS-universal
-            path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
-          - name: Linux x64
-            runner: ubuntu-24.04
-            arguments: --bundles deb
-            artifact: LiquidUI-Linux-x64
-            path: src-tauri/target/release/bundle/deb/*.deb
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            site/package-lock.json
-      - if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-      - run: rustup update stable
-      - run: rustup default stable
-      - if: runner.os == 'macOS'
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
-      - run: npm ci
-      - run: npm ci --prefix site
-      - run: npm run tauri -- build --ci ${{ matrix.arguments }} -- --locked
-        env:
-          APPLE_SIGNING_IDENTITY: '-'
-      - uses: actions/upload-artifact@v6
-        with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.path }}
-          if-no-files-found: error
-
-  android:
-    name: Android
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: android-actions/setup-android@v4
-        with:
-          cmdline-tools-version: '16111833'
-          packages: platform-tools platforms;android-37.0 build-tools;37.0.0 ndk;29.0.14206865
-      - run: echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
-      - run: rustup update stable
-      - run: rustup default stable
-      - run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-      - run: npm ci
-      - run: npm ci --prefix site
-      - run: npm run tauri -- android init --ci --skip-targets-install
-      - run: npm run tauri -- android build --ci --debug --apk --target aarch64 armv7 x86_64
-      - uses: actions/upload-artifact@v6
-        with:
-          name: LiquidUI-Android-debug
-          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
-          if-no-files-found: error
-
-  ios:
-    name: iOS and iPadOS
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-      - run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
-      - run: brew install xcodegen
-      - run: rustup update stable
-      - run: rustup default stable
-      - run: rustup target add aarch64-apple-ios
-      - run: npm ci
-      - run: npm ci --prefix site
-      - run: npm run tauri -- ios init --ci --skip-targets-install
-      - run: npm run tauri -- ios build --ci --target aarch64 --no-sign
-      - name: Verify the iPhone and iPad bundle
-        run: |
-          python3 - <<'PY'
-          import json
-          import plistlib
-          from pathlib import Path
-          from zipfile import ZipFile
-
-          packages = list(Path("src-tauri/gen/apple").rglob("*.ipa"))
-          if len(packages) != 1:
-              raise SystemExit(f"Expected one IPA, found {len(packages)}")
-          with ZipFile(packages[0]) as archive:
-              metadata = plistlib.loads(archive.read("Payload/LiquidUI.app/Info.plist"))
-          if set(metadata["UIDeviceFamily"]) != {1, 2}:
-              raise SystemExit("The app must target iPhone and iPad")
-          config = json.loads(Path("src-tauri/tauri.conf.json").read_text())
-          if metadata["CFBundleShortVersionString"] != config["version"]:
-              raise SystemExit("The IPA has the wrong app version")
-          if metadata["CFBundleVersion"] != config["bundle"]["iOS"]["bundleVersion"]:
-              raise SystemExit("The IPA has the wrong build number")
-          PY
-      - uses: actions/upload-artifact@v6
-        with:
-          name: LiquidUI-iOS-iPadOS-unsigned
-          path: src-tauri/gen/apple/**/*.ipa
           if-no-files-found: error

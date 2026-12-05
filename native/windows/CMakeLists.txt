@@ -1,0 +1,5 @@
+add_executable(LiquidUI WIN32 main.cpp)
+target_compile_definitions(LiquidUI PRIVATE UNICODE _UNICODE NOMINMAX _WIN32_WINNT=0x0A00)
+target_link_libraries(LiquidUI PRIVATE liquidui_core user32 gdi32 shell32 dwmapi)
+install(TARGETS LiquidUI RUNTIME DESTINATION .)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../../LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts/OFL.txt" DESTINATION .)

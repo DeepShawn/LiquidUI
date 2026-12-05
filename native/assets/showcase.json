@@ -1,0 +1,1296 @@
+[
+  {
+    "path": "/",
+    "title": "Introduction",
+    "lead": "Glisse is Apple's Liquid Glass for the web: React components whose glass bends, frosts and lights what's behind it, in Chrome and Safari.",
+    "examples": [
+      {
+        "id": "tab-bar",
+        "scene": "ventura",
+        "height": 300,
+        "without": [
+          "sonoma",
+          "ipad",
+          "sky"
+        ]
+      },
+      {
+        "id": "lens",
+        "scene": "sky",
+        "height": 420
+      }
+    ]
+  },
+  {
+    "path": "/docs/installation",
+    "title": "Installation",
+    "lead": "Choose the LiquidUI package for your framework. Both editions include the component styles.",
+    "examples": []
+  },
+  {
+    "path": "/docs/theming",
+    "title": "Theming",
+    "lead": "Every colour and every property of the glass is a CSS custom property. Set them on any ancestor.",
+    "examples": [
+      {
+        "id": "press",
+        "scene": "sonoma",
+        "height": 240,
+        "title": "Press and drag"
+      },
+      {
+        "id": "corners",
+        "scene": "sky",
+        "height": 400,
+        "title": "Corners"
+      },
+      {
+        "id": "refraction",
+        "scene": "sky",
+        "height": 320,
+        "title": "Refraction"
+      }
+    ]
+  },
+  {
+    "path": "/docs/skill",
+    "title": "Agent skill",
+    "lead": "Teach your coding agent to build with Glisse, or to turn the interface you already have into Liquid Glass.",
+    "examples": []
+  },
+  {
+    "path": "/docs/components/glass",
+    "title": "Glass",
+    "lead": "The material itself. Every other component is built on it.",
+    "examples": [
+      {
+        "id": "glass",
+        "height": 320,
+        "scene": "sonoma",
+        "lead": "Regular frosts what's behind it. Clear lets it through, for over pictures and video. With no variant, it's the glass the controls are made of. Press one, and drag.",
+        "without": [
+          "ventura",
+          "ipad"
+        ]
+      },
+      {
+        "id": "glass-lens",
+        "height": 360,
+        "scene": "sky",
+        "title": "As a lens",
+        "lead": "The glass takes its shape from its border radius. A circle is a lens: drag it, and set what it's made of."
+      },
+      {
+        "id": "glass-tint",
+        "height": 320,
+        "scene": "sonoma",
+        "title": "Tint",
+        "lead": "A tint colours the glass and still shows what's behind it.",
+        "without": [
+          "ipad",
+          "sky"
+        ]
+      },
+      {
+        "id": "backdrop",
+        "scene": "plain",
+        "height": 320,
+        "title": "Backdrops",
+        "without": [
+          "ventura",
+          "sonoma",
+          "ipad",
+          "sky"
+        ],
+        "lead": "Mark pictures with data-glisse-backdrop so the glass refracts them in every renderer."
+      }
+    ],
+    "props": [
+      {
+        "name": "variant",
+        "type": "\"regular\" | \"clear\"",
+        "description": "Which of Apple's two glasses it is. Left out, it's the glass every Glisse control is made of."
+      },
+      {
+        "name": "interactive",
+        "type": "boolean",
+        "description": "Whether it answers a press: lit under the pointer, grown, and flexed after a drag."
+      },
+      {
+        "name": "tint",
+        "type": "string",
+        "description": "A colour that tints the glass."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/button",
+    "title": "Button",
+    "lead": "A button of glass, or filled with the accent colour for the primary action.",
+    "examples": [
+      {
+        "id": "button",
+        "height": 320,
+        "scene": "sky",
+        "without": [
+          "ipad"
+        ]
+      },
+      {
+        "id": "button-icon",
+        "height": 320,
+        "scene": "sky",
+        "title": "With an icon",
+        "lead": "An icon alone makes the button a circle."
+      }
+    ],
+    "props": [
+      {
+        "name": "variant",
+        "type": "\"glass\" | \"filled\"",
+        "description": "Clear glass, or filled with the accent colour."
+      },
+      {
+        "name": "icon",
+        "type": "ReactNode",
+        "description": "Shown before the label."
+      },
+      {
+        "name": "destructive",
+        "type": "boolean",
+        "description": "Marks an action that deletes or can't be undone."
+      },
+      {
+        "name": "tint",
+        "type": "string",
+        "description": "Any CSS colour: the label of a glass button, the fill of a filled one."
+      },
+      {
+        "name": "loading",
+        "type": "boolean",
+        "description": "Busy with what it was pressed for: a Spinner takes its icon's place, and it takes no presses."
+      },
+      {
+        "name": "size",
+        "type": "\"sm\" | \"md\" | \"lg\"",
+        "description": "Its height: 28, 32 or 40 px. With none, its own, or the size of the Modal it's in."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/switch",
+    "title": "Switch",
+    "lead": "A toggle whose thumb lifts into a lens of clear glass while it's held.",
+    "examples": [
+      {
+        "id": "switch",
+        "height": 320,
+        "scene": "sonoma"
+      }
+    ],
+    "props": [
+      {
+        "name": "checked",
+        "type": "boolean",
+        "description": "Whether it's on, when controlled."
+      },
+      {
+        "name": "defaultChecked",
+        "type": "boolean",
+        "description": "Whether it starts on, when uncontrolled."
+      },
+      {
+        "name": "onCheckedChange",
+        "type": "(checked: boolean) => void",
+        "description": "Called when it's toggled or dragged over."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/slider",
+    "title": "Slider",
+    "lead": "A value on a track. Held, the thumb becomes a lens that magnifies the track beneath it.",
+    "examples": [
+      {
+        "id": "slider",
+        "height": 320,
+        "scene": "ventura"
+      }
+    ],
+    "props": [
+      {
+        "name": "value",
+        "type": "number",
+        "description": "The value, when controlled."
+      },
+      {
+        "name": "defaultValue",
+        "type": "number",
+        "description": "The starting value, when uncontrolled."
+      },
+      {
+        "name": "onValueChange",
+        "type": "(value: number) => void",
+        "description": "Called as the value changes."
+      },
+      {
+        "name": "min",
+        "type": "number",
+        "description": "The least value."
+      },
+      {
+        "name": "max",
+        "type": "number",
+        "description": "The greatest value."
+      },
+      {
+        "name": "step",
+        "type": "number",
+        "description": "The size of each step."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/segmented-control",
+    "title": "Segmented Control",
+    "lead": "A choice between a few options, under a thumb that lifts into a lens over the labels.",
+    "examples": [
+      {
+        "id": "segmented-control",
+        "height": 320,
+        "scene": "plain",
+        "without": [
+          "sonoma",
+          "ipad",
+          "sky"
+        ]
+      }
+    ],
+    "props": [
+      {
+        "name": "items",
+        "type": "{ value: string; label: ReactNode }[]",
+        "description": "The segments, in order."
+      },
+      {
+        "name": "value",
+        "type": "string | null",
+        "description": "The selected segment, when controlled."
+      },
+      {
+        "name": "defaultValue",
+        "type": "string | null",
+        "description": "The segment selected at first, when uncontrolled."
+      },
+      {
+        "name": "onValueChange",
+        "type": "(value: string) => void",
+        "description": "Called when a segment is chosen."
+      },
+      {
+        "name": "size",
+        "type": "\"sm\" | \"md\" | \"lg\"",
+        "description": "Its height: 28, 32 or 40 px. With none, its own, or the size of the Modal it's in."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/tab-bar",
+    "title": "Tab Bar",
+    "lead": "A row of tabs on glass whose selection lifts into a lens while held.",
+    "examples": [
+      {
+        "id": "tab-bar",
+        "height": 320,
+        "scene": "ventura",
+        "without": [
+          "sonoma",
+          "ipad",
+          "sky"
+        ]
+      }
+    ],
+    "props": [
+      {
+        "name": "items",
+        "type": "TabBarItem[]",
+        "description": "The tabs: a value, a label, and optionally an icon and an href."
+      },
+      {
+        "name": "value",
+        "type": "string | null",
+        "description": "The selected tab, when controlled."
+      },
+      {
+        "name": "defaultValue",
+        "type": "string | null",
+        "description": "The tab selected at first, when uncontrolled."
+      },
+      {
+        "name": "onValueChange",
+        "type": "(value: string) => void",
+        "description": "Called when a tab is chosen."
+      },
+      {
+        "name": "link",
+        "type": "ElementType",
+        "description": "The component for tabs with an href, such as a router's Link."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/menu",
+    "title": "Menu",
+    "lead": "A button that opens a menu of actions, growing out of the button as it does on iOS.",
+    "examples": [
+      {
+        "id": "menu",
+        "height": 360,
+        "scene": "sonoma"
+      },
+      {
+        "id": "menu-icons",
+        "height": 400,
+        "scene": "sonoma",
+        "title": "With icons",
+        "lead": "Give an action an icon to draw it ahead of its label."
+      }
+    ],
+    "props": [
+      {
+        "name": "items",
+        "type": "(MenuItem | \"separator\")[]",
+        "description": "The actions: a label, and optionally an icon, onSelect, destructive and disabled."
+      },
+      {
+        "name": "aria-label",
+        "type": "string",
+        "description": "Names the trigger and the menu."
+      },
+      {
+        "name": "icon",
+        "type": "ReactNode",
+        "description": "The trigger's icon. An ellipsis by default."
+      },
+      {
+        "name": "align",
+        "type": "\"start\" | \"end\"",
+        "description": "The edge of the trigger the menu lines up with: its end is the right edge, and the left where text runs right to left."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/context-menu",
+    "title": "Context Menu",
+    "lead": "A menu of glass that opens where an area is right-clicked.",
+    "examples": [
+      {
+        "id": "context-menu",
+        "height": 360,
+        "scene": "ventura",
+        "without": [
+          "ipad",
+          "sky"
+        ]
+      }
+    ],
+    "props": [
+      {
+        "name": "items",
+        "type": "(MenuItem | \"separator\")[]",
+        "description": "The actions, as a Menu's: a label, and optionally an icon, onSelect, destructive and disabled."
+      },
+      {
+        "name": "aria-label",
+        "type": "string",
+        "description": "Names the menu."
+      },
+      {
+        "name": "disabled",
+        "type": "boolean",
+        "description": "Leaves the area with the browser's own menu."
+      },
+      {
+        "name": "onOpenChange",
+        "type": "(open: boolean) => void",
+        "description": "Called as the menu opens and closes."
+      },
+      {
+        "name": "children",
+        "type": "ReactNode",
+        "description": "What the area holds."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/sheet",
+    "title": "Sheet",
+    "lead": "A sheet of glass that slides up from the bottom edge. Drag it between heights, or down to close it.",
+    "examples": [
+      {
+        "id": "sheet",
+        "height": 220,
+        "scene": "plain"
+      },
+      {
+        "id": "sheet-close",
+        "height": 220,
+        "scene": "plain",
+        "title": "Title, close button and action",
+        "lead": "closeButton, title and action put a bar across the sheet's top."
+      },
+      {
+        "id": "sheet-snap",
+        "height": 220,
+        "scene": "plain",
+        "title": "Snap points",
+        "lead": "The heights it rests at: fractions of the window, or lengths in pixels."
+      },
+      {
+        "id": "sheet-full-width",
+        "height": 220,
+        "scene": "plain",
+        "title": "Full width",
+        "lead": "fullWidth spans the bottom edge."
+      }
+    ],
+    "props": [
+      {
+        "name": "open",
+        "type": "boolean",
+        "description": "Whether it's open, when controlled."
+      },
+      {
+        "name": "defaultOpen",
+        "type": "boolean",
+        "description": "Whether it starts open, when uncontrolled."
+      },
+      {
+        "name": "onOpenChange",
+        "type": "(open: boolean) => void",
+        "description": "Called as it asks to open or close."
+      },
+      {
+        "name": "snapPoints",
+        "type": "(number | string)[]",
+        "description": "The heights it rests at, least first: its own height, in pixels or as a fraction of the window's. Without any, it's as tall as what it holds."
+      },
+      {
+        "name": "activeSnapPoint",
+        "type": "number | string | null",
+        "description": "The snap point it rests at, when controlled."
+      },
+      {
+        "name": "setActiveSnapPoint",
+        "type": "(snapPoint: number | string | null) => void",
+        "description": "Called with the snap point a drag leaves it at."
+      },
+      {
+        "name": "dismissible",
+        "type": "boolean",
+        "description": "Whether a drag down, Escape or a press outside closes it."
+      },
+      {
+        "name": "fadeFromIndex",
+        "type": "number",
+        "description": "The snap point, by its place in snapPoints, from which the page behind dims. Below it the page stays clear. Left out, it dims at the tallest; 0 dims it at every height."
+      },
+      {
+        "name": "handle",
+        "type": "boolean",
+        "description": "Whether it shows a grabber along its top edge."
+      },
+      {
+        "name": "title",
+        "type": "ReactNode",
+        "description": "Its name, centred in a bar along its top. It labels the sheet, unless an aria-label does."
+      },
+      {
+        "name": "closeButton",
+        "type": "boolean",
+        "description": "Whether it has a button to close it: at its top's far corner, or the near one when there's an action."
+      },
+      {
+        "name": "action",
+        "type": "ReactNode",
+        "description": "What sits at its top's far corner, such as a Done button."
+      },
+      {
+        "name": "fullWidth",
+        "type": "boolean",
+        "description": "Whether it spans the window's bottom edge, instead of floating a little in from the edges."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/dialog",
+    "title": "Dialog",
+    "lead": "A card of glass that asks or says one thing, and holds the page until it's answered.",
+    "examples": [
+      {
+        "id": "dialog",
+        "height": 220,
+        "scene": "plain",
+        "without": [
+          "sonoma",
+          "ipad",
+          "sky"
+        ]
+      }
+    ],
+    "props": [
+      {
+        "name": "open",
+        "type": "boolean",
+        "description": "Whether it's open, when controlled."
+      },
+      {
+        "name": "defaultOpen",
+        "type": "boolean",
+        "description": "Whether it starts open, when uncontrolled."
+      },
+      {
+        "name": "onOpenChange",
+        "type": "(open: boolean) => void",
+        "description": "Called as it asks to open or close."
+      },
+      {
+        "name": "title",
+        "type": "ReactNode",
+        "description": "What it asks or says, in a line. Names the dialog."
+      },
+      {
+        "name": "description",
+        "type": "ReactNode",
+        "description": "More about it, under the title."
+      },
+      {
+        "name": "actions",
+        "type": "ReactNode",
+        "description": "The buttons along its bottom edge."
+      },
+      {
+        "name": "dismissible",
+        "type": "boolean",
+        "description": "Whether Escape or a press outside closes it. When it isn't, it's an alert dialog."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/modal",
+    "title": "Modal",
+    "lead": "A panel of glass in the middle of the window: a title bar, a footer, and content that scrolls between them.",
+    "examples": [
+      {
+        "id": "modal",
+        "height": 220,
+        "scene": "plain"
+      },
+      {
+        "id": "modal-scroll",
+        "height": 220,
+        "scene": "plain",
+        "title": "An action, and more than fits",
+        "lead": "Taller than the window, what it holds scrolls under the bar."
+      },
+      {
+        "id": "modal-compact",
+        "height": 220,
+        "scene": "sonoma",
+        "title": "Compact",
+        "lead": "size gives every control inside one height: here sm, as in a Mac's panels."
+      }
+    ],
+    "props": [
+      {
+        "name": "open",
+        "type": "boolean",
+        "description": "Whether it's open, when controlled."
+      },
+      {
+        "name": "defaultOpen",
+        "type": "boolean",
+        "description": "Whether it starts open, when uncontrolled."
+      },
+      {
+        "name": "onOpenChange",
+        "type": "(open: boolean) => void",
+        "description": "Called as it asks to open or close."
+      },
+      {
+        "name": "title",
+        "type": "ReactNode",
+        "description": "What it's for, in its top bar. Names the modal."
+      },
+      {
+        "name": "closeButton",
+        "type": "boolean",
+        "description": "A button in its top corner that closes it, even when it isn't dismissible."
+      },
+      {
+        "name": "action",
+        "type": "ReactNode",
+        "description": "What sits in its top's far corner, such as a Done button. The close button then takes the near one."
+      },
+      {
+        "name": "footer",
+        "type": "ReactNode",
+        "description": "The buttons along its bottom edge."
+      },
+      {
+        "name": "dismissible",
+        "type": "boolean",
+        "description": "Whether Escape or a press outside closes it."
+      },
+      {
+        "name": "size",
+        "type": "\"sm\" | \"md\" | \"lg\"",
+        "description": "The height of every Button, Input, Select, Stepper and Segmented Control inside that sets none: 28, 32 or 40 px."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/sidebar",
+    "title": "Sidebar",
+    "lead": "A collapsible column of glass beside a window's content, put together from parts.",
+    "examples": [
+      {
+        "id": "sidebar",
+        "height": 600,
+        "scene": "sonoma",
+        "bleed": true
+      },
+      {
+        "id": "sidebar-icon",
+        "height": 420,
+        "scene": "sonoma",
+        "title": "Down to its icons",
+        "lead": "",
+        "bleed": true
+      },
+      {
+        "id": "sidebar-rows",
+        "height": 520,
+        "scene": "sonoma",
+        "title": "Rows that hold more",
+        "lead": "",
+        "bleed": true
+      },
+      {
+        "id": "sidebar-scroll",
+        "height": 420,
+        "scene": "sonoma",
+        "title": "A list that scrolls under the header",
+        "lead": "",
+        "bleed": true
+      }
+    ],
+    "props": [
+      {
+        "name": "SidebarProvider defaultOpen",
+        "type": "boolean",
+        "description": "Whether the sidebar starts open, when uncontrolled."
+      },
+      {
+        "name": "SidebarProvider open",
+        "type": "boolean",
+        "description": "Whether the sidebar is open, when controlled."
+      },
+      {
+        "name": "SidebarProvider onOpenChange",
+        "type": "(open: boolean) => void",
+        "description": "Called as the sidebar is shown or hidden."
+      },
+      {
+        "name": "SidebarProvider shortcut",
+        "type": "string | false",
+        "description": "The key that, with ⌘ or Ctrl, shows and hides it."
+      },
+      {
+        "name": "SidebarProvider breakpoint",
+        "type": "number",
+        "description": "Narrower than this many px, the sidebar lies over the content rather than beside it."
+      },
+      {
+        "name": "Sidebar collapsible",
+        "type": "\"offcanvas\" | \"icon\" | \"none\"",
+        "description": "How it collapses: off the edge, down to a rail of its icons, or not at all."
+      },
+      {
+        "name": "Sidebar side",
+        "type": "\"start\" | \"end\"",
+        "description": "The edge of the content it's on. Put it after the content for the end."
+      },
+      {
+        "name": "Sidebar value",
+        "type": "string | null",
+        "description": "The open row's value, when controlled."
+      },
+      {
+        "name": "Sidebar defaultValue",
+        "type": "string | null",
+        "description": "The row open to start with, when uncontrolled."
+      },
+      {
+        "name": "Sidebar onValueChange",
+        "type": "(value: string) => void",
+        "description": "Called as another row is opened."
+      },
+      {
+        "name": "SidebarMenuButton value",
+        "type": "string",
+        "description": "What the row is known by to the Sidebar's value, which a press on it sets. Also on SidebarMenuSubButton."
+      },
+      {
+        "name": "SidebarMenuButton isActive",
+        "type": "boolean",
+        "description": "Marks the open row yourself, in place of value. Also on SidebarMenuSubButton."
+      },
+      {
+        "name": "SidebarMenuButton render",
+        "type": "ReactElement",
+        "description": "An element to draw the row as, in place of a button: <a href=\"…\" />, or a router's link. Also on SidebarMenuSubButton."
+      },
+      {
+        "name": "SidebarMenuButton size",
+        "type": "\"sm\" | \"default\" | \"lg\"",
+        "description": "lg is a taller row that holds anything."
+      },
+      {
+        "name": "SidebarMenuButton tooltip",
+        "type": "ReactNode",
+        "description": "Its label, shown beside it once the sidebar is down to its icons."
+      },
+      {
+        "name": "SidebarGroup collapsible",
+        "type": "boolean",
+        "description": "Lets its label show and hide its content. Also on SidebarMenuItem, for the rows under it, with defaultOpen, open and onOpenChange."
+      },
+      {
+        "name": "SidebarMenuAction showOnHover",
+        "type": "boolean",
+        "description": "Shows it only while the pointer or the keyboard is on its row."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/toolbar",
+    "title": "Toolbar",
+    "lead": "The bar across the top of a window, its buttons gathered into groups of glass.",
+    "examples": [
+      {
+        "id": "toolbar",
+        "height": 200,
+        "scene": "plain",
+        "without": [
+          "ventura",
+          "sonoma",
+          "ipad",
+          "sky"
+        ]
+      },
+      {
+        "id": "window",
+        "height": 540,
+        "scene": "sonoma",
+        "title": "In a window",
+        "lead": "With a sidebar beside it and the controls under it, as in a macOS window.",
+        "without": [
+          "ipad"
+        ]
+      }
+    ],
+    "props": [
+      {
+        "name": "items",
+        "type": "ToolbarEntry[]",
+        "description": "What it holds, in order. An array of { label, icon, onSelect, href, target, disabled, pressed } is a group of buttons on one piece of glass, one with an href being a link, which pressed doesn't apply to; \"spacer\" pushes what follows to the far end; anything else sits in the bar as it is, a field at the buttons' height and on their glass."
+      },
+      {
+        "name": "ToolbarTitle title",
+        "type": "ReactNode",
+        "description": "The window's title, in the bar: a folder, a page, who a conversation is with. Too long for its room, it's cut short before the buttons give way."
+      },
+      {
+        "name": "ToolbarTitle subtitle",
+        "type": "ReactNode",
+        "description": "A smaller line under the title that says more: how many items, where it is."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/scroll-area",
+    "title": "Scroll Area",
+    "lead": "A view that scrolls under a bar: what passes behind the bar blurs and fades.",
+    "examples": [
+      {
+        "id": "scroll-area",
+        "height": 400,
+        "scene": "plain"
+      }
+    ],
+    "props": [
+      {
+        "name": "bar",
+        "type": "number | string",
+        "description": "How deep the bar over its top is, in px or as a CSS length."
+      },
+      {
+        "name": "foot",
+        "type": "number | string",
+        "description": "How deep what lies over its bottom is, such as a sidebar's footer. What scrolls softens under it too."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/input",
+    "title": "Input",
+    "lead": "A text field on glass.",
+    "examples": [
+      {
+        "id": "input",
+        "height": 320,
+        "scene": "sonoma",
+        "without": [
+          "ventura"
+        ]
+      },
+      {
+        "id": "input-trailing",
+        "height": 320,
+        "scene": "sonoma",
+        "title": "At its far end",
+        "lead": "trailing puts a unit, a key or a button after the text; clearable adds the button that empties it.",
+        "without": [
+          "ventura"
+        ]
+      }
+    ],
+    "props": [
+      {
+        "name": "value",
+        "type": "string",
+        "description": "The text, when controlled."
+      },
+      {
+        "name": "defaultValue",
+        "type": "string",
+        "description": "The starting text, when uncontrolled."
+      },
+      {
+        "name": "onValueChange",
+        "type": "(value: string) => void",
+        "description": "Called as the text changes."
+      },
+      {
+        "name": "icon",
+        "type": "ReactNode",
+        "description": "Shown before the text."
+      },
+      {
+        "name": "trailing",
+        "type": "ReactNode",
+        "description": "Shown after the text: a unit, a key, a button."
+      },
+      {
+        "name": "clearable",
+        "type": "boolean",
+        "description": "Whether it has a button that clears it, once it has text. A search field has one unless this is false."
+      },
+      {
+        "name": "size",
+        "type": "\"sm\" | \"md\" | \"lg\"",
+        "description": "Its height: 28, 32 or 40 px. With none, its own, or the size of the Modal it's in."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/search-field",
+    "title": "Search Field",
+    "lead": "An input for searching: a magnifier, a placeholder and a clear button.",
+    "examples": [
+      {
+        "id": "search-field",
+        "height": 320,
+        "scene": "sonoma",
+        "without": [
+          "ventura",
+          "sky"
+        ]
+      },
+      {
+        "id": "search-field-shortcut",
+        "height": 320,
+        "scene": "sonoma",
+        "title": "A key that brings the caret",
+        "lead": "A kbd in trailing shows the key until there's text, when the clear button takes its place.",
+        "without": [
+          "ventura",
+          "sky"
+        ]
+      }
+    ],
+    "props": []
+  },
+  {
+    "path": "/docs/components/checkbox",
+    "title": "Checkbox",
+    "lead": "A checkbox, as on macOS. It's the browser's own input.",
+    "examples": [
+      {
+        "id": "checkbox",
+        "height": 320,
+        "scene": "plain",
+        "without": [
+          "ipad",
+          "sky"
+        ]
+      }
+    ],
+    "props": [
+      {
+        "name": "checked",
+        "type": "boolean",
+        "description": "Whether it's ticked, when controlled."
+      },
+      {
+        "name": "defaultChecked",
+        "type": "boolean",
+        "description": "Whether it starts ticked, when uncontrolled."
+      },
+      {
+        "name": "onCheckedChange",
+        "type": "(checked: boolean) => void",
+        "description": "Called as it's ticked or unticked."
+      },
+      {
+        "name": "indeterminate",
+        "type": "boolean",
+        "description": "Neither on nor off: some of what it stands for is on."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/combobox",
+    "title": "Combobox",
+    "lead": "A field of glass that lists what matches as you type.",
+    "examples": [
+      {
+        "id": "combobox",
+        "height": 380,
+        "scene": "sonoma",
+        "without": [
+          "sky"
+        ]
+      },
+      {
+        "id": "combobox-modal",
+        "height": 220,
+        "scene": "plain",
+        "title": "In a modal",
+        "lead": "The list opens over whatever the field is in."
+      }
+    ],
+    "props": [
+      {
+        "name": "items",
+        "type": "ComboboxItem[]",
+        "description": "What can be chosen: a value, optionally a label to read as, and optionally disabled."
+      },
+      {
+        "name": "value",
+        "type": "string | null",
+        "description": "The chosen item's value, or null with none chosen, when controlled."
+      },
+      {
+        "name": "defaultValue",
+        "type": "string | null",
+        "description": "The value it starts with, when uncontrolled."
+      },
+      {
+        "name": "onValueChange",
+        "type": "(value: string | null) => void",
+        "description": "Called as an item is chosen, and with null as the field is left empty."
+      },
+      {
+        "name": "inputValue",
+        "type": "string",
+        "description": "What's typed in the field, when controlled."
+      },
+      {
+        "name": "onInputValueChange",
+        "type": "(text: string) => void",
+        "description": "Called as what's typed changes, as to fetch the items that match it."
+      },
+      {
+        "name": "filter",
+        "type": "(item: ComboboxItem, text: string) => boolean",
+        "description": "Whether an item is listed for what's typed. Defaults to its label holding it, in either case."
+      },
+      {
+        "name": "size",
+        "type": "\"sm\" | \"md\" | \"lg\"",
+        "description": "Its field's height: 28, 32 or 40 px. With none, its own, or the size of the Modal it's in."
+      },
+      {
+        "name": "empty",
+        "type": "ReactNode",
+        "description": "What the list says when nothing matches."
+      },
+      {
+        "name": "icon",
+        "type": "ReactNode",
+        "description": "Shown before the text."
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "description": "Submits the chosen value with a form under this name."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/radio-group",
+    "title": "Radio Group",
+    "lead": "A choice of one from a few, as macOS radio buttons. They're the browser's own inputs.",
+    "examples": [
+      {
+        "id": "radio-group",
+        "height": 320,
+        "scene": "plain",
+        "without": [
+          "ipad",
+          "sky"
+        ]
+      }
+    ],
+    "props": [
+      {
+        "name": "items",
+        "type": "RadioGroupItem[]",
+        "description": "Its choices: a value, a label, and optionally disabled."
+      },
+      {
+        "name": "value",
+        "type": "string | null",
+        "description": "The chosen item's value, when controlled."
+      },
+      {
+        "name": "defaultValue",
+        "type": "string | null",
+        "description": "The item chosen to start with, when uncontrolled."
+      },
+      {
+        "name": "onValueChange",
+        "type": "(value: string) => void",
+        "description": "Called as another item is chosen."
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "description": "The name its value is submitted under in a form."
+      },
+      {
+        "name": "orientation",
+        "type": "\"vertical\" | \"horizontal\"",
+        "description": "Whether its items run down the page or across it."
+      },
+      {
+        "name": "disabled",
+        "type": "boolean",
+        "description": "Turns every item off."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/stepper",
+    "title": "Stepper",
+    "lead": "Two buttons on one piece of glass that step a number down or up.",
+    "examples": [
+      {
+        "id": "stepper",
+        "height": 320,
+        "scene": "sonoma",
+        "without": [
+          "ipad",
+          "sky"
+        ]
+      }
+    ],
+    "props": [
+      {
+        "name": "value",
+        "type": "number",
+        "description": "Its number, when controlled."
+      },
+      {
+        "name": "defaultValue",
+        "type": "number",
+        "description": "The number it starts at, when uncontrolled."
+      },
+      {
+        "name": "onValueChange",
+        "type": "(value: number) => void",
+        "description": "Called as the number changes."
+      },
+      {
+        "name": "min",
+        "type": "number",
+        "description": "The least it goes down to."
+      },
+      {
+        "name": "max",
+        "type": "number",
+        "description": "The most it goes up to."
+      },
+      {
+        "name": "step",
+        "type": "number",
+        "description": "How much a press adds or takes away."
+      },
+      {
+        "name": "size",
+        "type": "\"sm\" | \"md\" | \"lg\"",
+        "description": "Its height: 28, 32 or 40 px. With none, its own, or the size of the Modal it's in."
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "description": "The name its value is submitted under in a form."
+      },
+      {
+        "name": "disabled",
+        "type": "boolean",
+        "description": "Turns both buttons off."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/select",
+    "title": "Select",
+    "lead": "A button of glass that shows one choice and pops up the rest. The list is the browser's own.",
+    "examples": [
+      {
+        "id": "select",
+        "height": 320,
+        "scene": "sonoma",
+        "without": [
+          "ipad"
+        ]
+      }
+    ],
+    "props": [
+      {
+        "name": "items",
+        "type": "SelectItem[]",
+        "description": "Its choices: a value, a label, and optionally disabled."
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "description": "The chosen item's value, when controlled."
+      },
+      {
+        "name": "defaultValue",
+        "type": "string",
+        "description": "The item chosen to start with, when uncontrolled. Defaults to the first."
+      },
+      {
+        "name": "onValueChange",
+        "type": "(value: string) => void",
+        "description": "Called as another item is chosen."
+      },
+      {
+        "name": "size",
+        "type": "\"sm\" | \"md\" | \"lg\"",
+        "description": "Its height: 28, 32 or 40 px. With none, its own, or the size of the Modal it's in."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/progress",
+    "title": "Progress",
+    "lead": "A bar that fills as something gets done, as a macOS progress bar.",
+    "examples": [
+      {
+        "id": "progress",
+        "height": 320,
+        "scene": "plain"
+      }
+    ],
+    "props": [
+      {
+        "name": "value",
+        "type": "number",
+        "description": "How far along it is, from 0 to max. Left out, it isn't known, and the bar keeps moving."
+      },
+      {
+        "name": "max",
+        "type": "number",
+        "description": "The value at which it's done."
+      }
+    ]
+  },
+  {
+    "path": "/docs/components/spinner",
+    "title": "Spinner",
+    "lead": "Spokes that light in turn while something of unknown length goes on, as a macOS spinning progress indicator.",
+    "examples": [
+      {
+        "id": "spinner",
+        "height": 320,
+        "scene": "plain"
+      },
+      {
+        "id": "spinner-button",
+        "height": 320,
+        "scene": "plain",
+        "title": "In a button",
+        "lead": "A Button with loading shows one in its icon's place, keeps its look and takes no presses."
+      }
+    ],
+    "props": [
+      {
+        "name": "size",
+        "type": "\"sm\" | \"md\" | \"lg\"",
+        "description": "How wide it is: 16, 20 or 32 px."
+      },
+      {
+        "name": "aria-label",
+        "type": "string",
+        "description": "What it's waiting on, for a screen reader."
+      }
+    ]
+  },
+  {
+    "path": "/try/modals",
+    "title": "Modal try-outs",
+    "lead": "macOS's more involved modals, rebuilt with Modal as it is.",
+    "examples": [
+      {
+        "id": "modal-network",
+        "scene": "sonoma",
+        "height": 200,
+        "title": "Wi-Fi details"
+      },
+      {
+        "id": "modal-save",
+        "scene": "sonoma",
+        "height": 200,
+        "title": "Save panel"
+      },
+      {
+        "id": "modal-print",
+        "scene": "sonoma",
+        "height": 200,
+        "title": "Print"
+      },
+      {
+        "id": "modal-assistant",
+        "scene": "sonoma",
+        "height": 200,
+        "title": "Add account"
+      }
+    ]
+  }
+]

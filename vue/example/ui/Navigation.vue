@@ -5,13 +5,14 @@ import {
   SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarTrigger, useSidebar,
 } from "@liquidui/vue";
 import art from "../../../site/src/assets/glisse-wordmark.svg?raw";
-import { version } from "../../package.json";
+import { useVersion } from "../version";
 import { SECTIONS } from "../pages/pages";
 import { Link, path } from "../router";
 import { Symbol as DocSymbol, SYMBOL_OF } from "./symbol";
 
 const wordmark = art.replace(/(id="|url\(#|href="#)/g, "$1wordmark-");
 const sidebar = useSidebar();
+const version = useVersion();
 const sought = ref("");
 const field = useTemplateRef<InstanceType<typeof SearchField>>("field");
 const sections = computed(() => {
@@ -59,7 +60,7 @@ onUnmounted(() => document.removeEventListener("keydown", focusSearch));
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem v-for="page in section.pages" :key="page.path">
-                <SidebarMenuButton :value="page.path" :render="h('a', { href: '#' + page.path })">
+                <SidebarMenuButton :value="page.path" :render="h(Link, { href: page.path })">
                   <DocSymbol :name="SYMBOL_OF[page.path] ?? 'book'" />
                   <span>{{ page.title }}</span>
                 </SidebarMenuButton>
