@@ -31,6 +31,10 @@ add_library(liquidui_core STATIC
 set_target_properties(liquidui_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(liquidui_core PUBLIC core)
 target_include_directories(liquidui_core SYSTEM PRIVATE third_party)
+if(ANDROID)
+  # The development APK runs the same optimized raster code as release builds.
+  target_compile_options(liquidui_core PRIVATE $<$<CONFIG:Debug>:-O2>)
+endif()
 
 if(LIQUIDUI_BUILD_TESTS)
   enable_testing()

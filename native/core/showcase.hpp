@@ -76,6 +76,7 @@ private:
     void navigate(int destination, bool remember = true);
     void activate(const Hit& hit, float x, float y);
     void adjust(const Hit& hit, float fraction);
+    const Hit* segmentItem(const Hit& segment, int item) const;
     void show(Popup kind, int demo, Rect anchor);
     void dismiss();
     bool dark() const { return chosenTheme.value_or(systemDark); }

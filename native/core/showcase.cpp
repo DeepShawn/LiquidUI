@@ -111,6 +111,16 @@ void Showcase::adjust(const Hit& hit, float fraction) {
     moving = true;
 }
 
+const Hit* Showcase::segmentItem(const Hit& segment, int item) const {
+    const float center = segment.box.cx() + (item - segment.item) * segment.box.w;
+    const auto next = std::find_if(hits.rbegin(), hits.rend(), [&](const Hit& candidate) {
+        return candidate.demo == segment.demo && candidate.action == segment.action &&
+               candidate.segmentCount == segment.segmentCount && candidate.item == item &&
+               candidate.box.contains(center, segment.box.cy());
+    });
+    return next == hits.rend() ? nullptr : &*next;
+}
+
 void Showcase::activate(const Hit& hit, float x, float y) {
     auto* state = hit.demo < 0 ? nullptr : &demos[hit.demo];
     const std::string_view id = state ? state->spec->id : "";
@@ -299,13 +309,7 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
             } else if (held.segmentCount > 0 && (segmentDrag ||
                        (y >= held.box.y - 24 && y <= held.box.bottom() + 24))) {
                 const int item = static_cast<int>(std::round(segmentAt()));
-                const float center = held.box.cx() + (item - held.item) * held.box.w;
-                const auto next = std::find_if(hits.rbegin(), hits.rend(), [&](const Hit& candidate) {
-                    return candidate.demo == held.demo && candidate.action == held.action &&
-                           candidate.segmentCount == held.segmentCount && candidate.item == item &&
-                           candidate.box.contains(center, held.box.cy());
-                });
-                if (next != hits.rend()) {
+                if (const auto* next = segmentItem(held, item)) {
                     focus = *next;
                     activate(*next, x, y);
                 }
@@ -411,6 +415,26 @@ bool Showcase::key(LiquidUIKey pressedKey, unsigned modifiers) {
         const auto current = *focus;
         activate(current, current.box.cx(), current.box.cy());
         return true;
+    }
+    if (focus && focus->segmentCount > 0) {
+        const int count = focus->segmentCount;
+        int item = focus->item;
+        switch (pressedKey) {
+            case LUI_LEFT: item = (item + count - 1) % count; break;
+            case LUI_RIGHT: item = (item + 1) % count; break;
+            case LUI_HOME: item = 0; break;
+            case LUI_END: item = count - 1; break;
+            default: break;
+        }
+        if (item != focus->item) {
+            if (const auto* next = segmentItem(*focus, item)) {
+                focus = *next;
+                keyboardFocus = true;
+                activate(*focus, focus->box.cx(), focus->box.cy());
+            }
+            return true;
+        }
+        if (pressedKey == LUI_HOME || pressedKey == LUI_END) return true;
     }
     if (focus && focus->demo >= 0 && (pressedKey == LUI_LEFT || pressedKey == LUI_RIGHT ||
                                     pressedKey == LUI_UP_ARROW || pressedKey == LUI_DOWN_ARROW)) {
