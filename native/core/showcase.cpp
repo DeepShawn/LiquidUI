@@ -665,7 +665,7 @@ float Showcase::pageContent(float x, float y, float width) {
         paint.text("Vue 3", x, y + 20, 20, p.foreground, Semibold);
         y = paint.paragraph("Use the Vue release tarball in your Vue app. The native builds use the same showcase with platform-native windows.",
                             {x, y + 38, width, 0}, 15, 24.75f, p.foreground) + 16;
-        y = codeBlock("npm install https://github.com/DeepShawn/LiquidUI/releases/download/vue-v1.0.2/liquidui-vue-1.0.2.tgz",
+        y = codeBlock("npm install https://github.com/DeepShawn/LiquidUI/releases/download/vue-v1.0.3/liquidui-vue-1.0.3.tgz",
                       -1, x, y, width) + 26;
     } else if (page == 3) {
         y = codeBlock("npx skills add 0kzh/glisse", -1, x, y, width) + 26;

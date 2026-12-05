@@ -25,7 +25,7 @@ The native showcase uses Android Views, UIKit, AppKit, GTK 3 and Win32. The plat
 | Windows | x64 executable ZIP |
 | macOS | Universal application ZIP |
 
-Download the packages from the **Artifacts** section of the native build. An iPhone or iPad needs a signed build and provisioning profile. [Build native LiquidUI](https://github.com/DeepShawn/LiquidUI/actions/workflows/native.yml)
+Download the native preview packages from GitHub Releases. An iPhone or iPad needs a signed build and provisioning profile. [Native preview downloads](https://github.com/DeepShawn/LiquidUI/releases/tag/native-v0.1.0-preview.1) · [Native CI builds](https://github.com/DeepShawn/LiquidUI/actions/workflows/native.yml)
 
 ## Run the React showcase
 
