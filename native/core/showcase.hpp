@@ -94,7 +94,8 @@ private:
     float add(Hit hit);
     void hit(Action action, int demo, int item, Rect box, std::string_view label);
     void button(Rect box, std::string_view label, Action action, int demo,
-                int item = 0, Variant variant = Variant::Glass, unsigned tint = 0, bool busy = false, float spin = -1);
+                int item = 0, Variant variant = Variant::Glass, unsigned tint = 0, bool busy = false, float spin = -1,
+                std::string_view leading = {});
     void icon(std::string_view name, Rect bounds, Color color, float thickness = 1.5f);
     void input(Rect r, std::string_view label, std::string_view value, int demo, int item = 0, bool search = false,
                std::optional<Color> tint = std::nullopt);
@@ -102,6 +103,7 @@ private:
     void slider(Rect r, int demo, int item, std::string_view label, float min, float max, float step);
     void segments(Rect r, int demo, Action action, int selected, const std::vector<std::string_view>& choices, bool icons = false);
     void check(Rect r, int demo, int item, std::string_view label, bool checked, bool radio = false, bool mixed = false);
+    void stepper(Rect r, int demo, int value, int least, int most);
     void spinner(Rect r, std::optional<Color> color = std::nullopt, float opacity = 1);
     void progress(Rect r, float value);
     void fieldChevron(Rect r, int demo, std::string_view label, std::string_view value);
@@ -173,6 +175,15 @@ private:
     std::unordered_map<long long, Tween> copyShown;
     // The search field's "/" key, gone (opacity .15s) while the field has the caret.
     Tween searchKey{1};
+    // A button's background on its way to what the pointer makes it (background-color 200ms
+    // ease; at once when pressed), by demo, action and item.
+    struct Fade {
+        Color from{}, to{}, value{};
+        double start = 0;
+        bool set = false;
+    };
+    std::unordered_map<long long, Fade> buttonFills;
+    Color fade(long long key, Color target, bool immediately);
     int copiedBlock = -1;
     double copiedUntil = 0;
     float hoverX = -1, hoverY = -1;

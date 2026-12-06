@@ -120,9 +120,11 @@ void Showcase::drawDemo(int index, Rect stage) {
     // End example
     // Example: button-icon
     } else if (id == "button-icon") {
-        button({cx - 77, cy - 20, 40, 40}, "+", Action::Press, index);
-        button({cx - 25, cy - 20, 102, 40}, "New note", Action::Press, index, 1);
-        icon("+", {cx - 15, cy - 7, 14, 14}, p.foreground);
+        // An icon alone is a 40px circle; with a label, 12 + 20 + 8 ahead of it and 16 after.
+        const float labelled = 12 + 20 + 8 + paint.measure("New note", 14) + 16;
+        const float left = cx - (40 + 12 + labelled) / 2;
+        button({left, cy - 20, 40, 40}, "+", Action::Press, index);
+        button({left + 52, cy - 20, labelled, 40}, "New note", Action::Press, index, 1, Variant::Glass, 0, false, -1, "+");
     // End example
     // Example: glass, glass-tint
     } else if (id == "glass" || id == "glass-tint") {
@@ -196,9 +198,12 @@ void Showcase::drawDemo(int index, Rect stage) {
     // End example
     // Example: stepper
     } else if (id == "stepper") {
-        paint.text("Copies: " + std::to_string(state.count), cx - 76, cy + 5, 15, p.foreground);
-        button({cx + 9, cy - 16, 32, 32}, "−", Action::Step, index, -1);
-        button({cx + 43, cy - 16, 32, 32}, "+", Action::Step, index, 1);
+        // A 15px label, 12px, then the 88x32 stepper, centred together.
+        const auto label = "Copies: " + std::to_string(state.count);
+        const float labelWidth = paint.measure(label, 15);
+        const float left = cx - (labelWidth + 12 + 88) / 2;
+        paint.text(label, left, cssBaseline(cy - 12.375f, 15, 24.75f), 15, p.text);
+        stepper({left + labelWidth + 12, cy - 16, 88, 32}, index, state.count, 1, 10);
     // End example
     // Example: select
     } else if (id == "select") {
@@ -609,8 +614,7 @@ float Showcase::overlayForm(Demo& demo, Rect body, Color label, Color quiet) {
     } else if (id == "modal-print" || id == "modal-compact") {
         row("Printer", 0); row("Presets", 1);
         paint.text("Copies: " + std::to_string(demo.count), body.x, y + 20, 13, label);
-        button({body.right() - 67, y, 31, 31}, "−", Action::Step, overlayDemo, -1);
-        button({body.right() - 33, y, 31, 31}, "+", Action::Step, overlayDemo, 1);
+        stepper({body.right() - 88, y, 88, 32}, overlayDemo, demo.count, 1, id == "modal-print" ? 99 : 10);
         y += 38;
         check({body.x, y, body.w, 23}, overlayDemo, 0, "Print in colour", demo.check[0]);
         check({body.x, y + 28, body.w, 23}, overlayDemo, 1, "Double-sided", demo.check[1]);

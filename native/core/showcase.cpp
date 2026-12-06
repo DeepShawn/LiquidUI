@@ -62,6 +62,7 @@ void Showcase::navigate(int destination, bool remember) {
     for (int i = 0; i < pages[page].exampleCount; ++i) demos.emplace_back(pages[page].examples + i);
     copyBlocks.clear();
     copyShown.clear();
+    buttonFills.clear();
     copiedBlock = -1;
     moving = true;
 }
@@ -298,11 +299,21 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
             demo.pressedItem = pressed->item;
             demo.pressedByTouch = touch;
             demo.lift.to(1, reduced);
-            if (pressed->action == Action::Press || pressed->action == Action::Open) {
+            if (pressed->action == Action::Press || pressed->action == Action::Open || pressed->action == Action::Step) {
                 demo.pressX = x;
                 demo.pressY = y;
                 demo.pressBox = pressed->box;
+                // A stepper is pressed whole: both its halves.
+                if (pressed->action == Action::Step) {
+                    if (pressed->item > 0) demo.pressBox.x -= demo.pressBox.w;
+                    demo.pressBox.w *= 2;
+                }
                 track(demo, x, y);
+            }
+            // A stepper steps as it's pressed, and held, again after 450 ms and then ten times a second.
+            if (pressed->action == Action::Step) {
+                activate(*pressed, x, y);
+                repeatedAt = now + .45;
             }
             if (pressed->segmentCount > 0) {
                 auto& spring = pressed->action == Action::Tab ? demo.previewPick : demo.pick;
@@ -353,8 +364,8 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
             previousY = y;
             return;
         }
-        if (pressed && pressed->demo >= 0 && !scrollGesture &&
-            (pressed->action == Action::Press || pressed->action == Action::Open)) track(demos[pressed->demo], x, y);
+        if (pressed && pressed->demo >= 0 && !scrollGesture && (pressed->action == Action::Press ||
+            pressed->action == Action::Open || pressed->action == Action::Step)) track(demos[pressed->demo], x, y);
         const float dy = y - previousY, dx = x - touchX;
         const bool horizontal = std::abs(dx) > 6 && std::abs(dx) > std::abs(y - touchY);
         const bool onSegment = pressed && pressed->segmentCount > 0;
@@ -448,7 +459,7 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
                     activate(*next, x, y);
                 }
             } else if ((held.action == Action::Slider || (held.action != Action::Context && held.box.contains(x, y))) &&
-                       (held.action != Action::Step || repeatedAt <= downAt + .43)) {
+                       held.action != Action::Step) {
                 focus = held;
                 activate(held, x, y);
             } else if (touch && held.action == Action::Context && now - downAt >= longPress) {
@@ -813,7 +824,7 @@ void Showcase::draw(int pixelWidth, int pixelHeight, float scale, double time) {
         } else if (held.action == Action::Step) {
             if (now >= repeatedAt) {
                 activate(held, touchX, touchY);
-                repeatedAt = now + .08;
+                repeatedAt = now + .1;
             }
             moving = true;
         }

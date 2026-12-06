@@ -39,7 +39,25 @@ void Showcase::hit(Action action, int demo, int item, Rect box, std::string_view
     add({box, action, demo, item, std::string(label)});
 }
 
-void Showcase::button(Rect box, std::string_view label, Action action, int demo, int item, Variant variant, unsigned tint, bool busy, float spin) {
+Color Showcase::fade(long long key, Color target, bool immediately) {
+    auto& fill = buttonFills[key];
+    const auto same = [](Color a, Color b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; };
+    if (!fill.set || immediately) {
+        fill = {target, target, target, now, true};
+        return target;
+    }
+    if (!same(fill.to, target)) {
+        fill.from = fill.value;
+        fill.to = target;
+        fill.start = now;
+    }
+    const double t = std::clamp((now - fill.start) / .2, 0.0, 1.0);
+    fill.value = t >= 1 ? fill.to : mix(fill.from, fill.to, float(ease.at(t)));
+    moving |= t < 1;
+    return fill.value;
+}
+
+void Showcase::button(Rect box, std::string_view label, Action action, int demo, int item, Variant variant, unsigned tint, bool busy, float spin, std::string_view leading) {
     const auto p = palette(inStage);
     Rect draw = box;
     if (demo >= 0) {
@@ -53,15 +71,26 @@ void Showcase::button(Rect box, std::string_view label, Action action, int demo,
     }
     const bool filled = variant != Variant::Glass;
     const auto ink = tint != 0 ? rgb(tint) : (variant == Variant::Destructive ? rgb(inStage ? 0xff4245 : 0xff383c) : p.fill);
+    // Lit at once when pressed, as on iOS, and faded on release; under a mouse, lit too.
+    const bool held = demo >= 0 ? demos[demo].pressedAction == action && demos[demo].pressedItem == item &&
+                                      demos[demo].lift.target > 0
+                                : isHeld(action, demo, item);
+    const bool over = !held && !touching && box.contains(hoverX, hoverY) && !busy;
+    const long long key = (static_cast<long long>(demo + 1) << 40) ^ (static_cast<long long>(action) << 32) ^ unsigned(item);
     if (filled) {
-        paint.fill(draw, draw.h / 2, ink);
+        const auto target = held ? mix(ink, rgb(0), .15f) : over ? mix(ink, rgb(0xffffff), .12f) : ink;
+        const auto color = fade(key, target, held);
+        paint.fill(draw, draw.h / 2, color);
         paint.outline(draw, draw.h / 2, 1.2f, rgb(0xffffff, .2f));
     } else {
-        paint.glass(draw, draw.h / 2, p.glass, 3, 6, 1.15f, .6f, 1, inStage ? .24f : .44f);
-        paint.outline(draw, draw.h / 2, .6f, p.edge);
+        // Of the field's glass, as an input is: --lg-field-glass, and -active pressed or under a mouse.
+        const auto active = inStage ? rgb(0x969696, .4f) : rgb(0xececf0, .8f);
+        const auto color = fade(key, held || over ? active : p.field, held);
+        paint.glass(draw, draw.h / 2, color, 3, 6, 1, .5f, 1, inStage ? .27f : .5f, 1.95f, 1, 0, 2, 1, RimLight::Along);
+        paint.outline(draw.inset(-.5f, -.5f), draw.h / 2 + .5f, .5f, p.fieldEdge);
     }
 
-    const auto foreground = filled ? rgb(0xffffff) : (tint ? ink : p.foreground);
+    const auto foreground = filled ? rgb(0xffffff) : (tint ? ink : p.text);
     // As .lg-button: 14px at 40 tall, 13px smaller; the body's weight.
     const float size = box.h >= 40 ? 14.f : 13.f;
     if (spin >= 0) {
@@ -74,7 +103,14 @@ void Showcase::button(Rect box, std::string_view label, Action action, int demo,
         const auto guard = paint.clip(draw);
         paint.text(label, draw.x + 16 + 20 * spin, draw.cy() + size * .34f, size, foreground);
         paint.restore(guard);
-    } else if (label == "⋯" || label == "+" || label == "×" || label == "☰" || label == "◐") {
+    } else if (label == "+" || leading == "+") {
+        // The example's plus: a 16-unit glyph drawn at 20px, strokes 1.8 units, round ends;
+        // alone in the middle, or 12px in ahead of the label with an 8px gap.
+        const float x = label == "+" ? draw.cx() - 10 : draw.x + 12, cy = draw.cy();
+        paint.line(x + 3.75f, cy, x + 16.25f, cy, 2.25f, foreground);
+        paint.line(x + 10, cy - 6.25f, x + 10, cy + 6.25f, 2.25f, foreground);
+        if (label != "+") paint.text(label, x + 28, cy + size * .34f, size, foreground);
+    } else if (label == "⋯" || label == "×" || label == "☰" || label == "◐") {
         icon(label, {draw.cx() - 9, draw.cy() - 9, 18, 18}, foreground);
     } else {
         paint.center(label, draw, size, foreground);
@@ -271,6 +307,41 @@ void Showcase::check(Rect row, int demo, int item, std::string_view label, bool 
     }
     paint.text(label, row.x + 23, row.cy() + 4.3f, 13, p.foreground);
     hit(radio ? Action::Segment : Action::Toggle, demo, item, row, label);
+}
+
+// .lg-stepper: one capsule of glass, two halves (the control's height + 12 wide) with a 1x16
+// hairline between them, a 16-unit minus and plus (strokes 1.8, round); a half that can go no
+// further only marked off. The whole capsule takes the press (usePress on the group).
+void Showcase::stepper(Rect r, int demo, int value, int least, int most) {
+    const auto p = palette(inStage);
+    Rect draw = r;
+    const auto& motion = demos[demo];
+    if (motion.pressedAction == Action::Step) {
+        draw = r.scaled(float(motion.press[0].value), float(motion.press[1].value));
+        draw.x += float(motion.press[2].value);
+        draw.y += float(motion.press[3].value);
+    }
+    paint.glass(draw, draw.h / 2, p.glass, 3, 6, 1.15f, .6f, 1, inStage ? .24f : .44f);
+    paint.outline(draw, draw.h / 2, .6f, p.edge);
+    const float half = draw.w / 2;
+    const auto separator = inStage ? rgb(0xebebf5, .16f) : rgb(0x3c3c43, .15f);
+    paint.fill({draw.x + half, draw.cy() - 8, 1, 16}, 0, separator);
+    for (int side = 0; side < 2; ++side) {
+        const int direction = side ? 1 : -1;
+        const Rect part{draw.x + half * side, draw.y, half, draw.h};
+        const bool spent = direction < 0 ? value <= least : value >= most;
+        if (!spent && isHeld(Action::Step, demo, direction)) {
+            const auto guard = paint.clip(part);
+            paint.fill(draw, draw.h / 2, p.highlight);
+            paint.restore(guard);
+        }
+        const auto ink = spent ? p.quiet : p.text;
+        const float x = part.cx() - 8, cy = part.cy();
+        // 16px glyph: x 3.5 to 12.5 at 8, and for plus y 3.5 to 12.5 at 8.
+        paint.line(x + 3.5f, cy, x + 12.5f, cy, 1.8f, ink);
+        if (side) paint.line(x + 8, cy - 4.5f, x + 8, cy + 4.5f, 1.8f, ink);
+        hit(Action::Step, demo, direction, {r.x + r.w / 2 * side, r.y, r.w / 2, r.h}, side ? "Increase" : "Decrease");
+    }
 }
 
 // A Mac's spinner, as .lg-spinner: eight spokes (12.5% wide, 30% long, from the rim in),
