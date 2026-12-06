@@ -44,6 +44,13 @@ The native test iterates through every route at desktop and phone sizes, checks 
 native/build/liquidui_tests / intro.ppm 1280 850
 ```
 
-Use the same viewport, theme, backdrop and control state when comparing with a web screenshot. The baseline's layout and colors guide the native renderer. Refraction, blur, text rasterization and some complex demo interactions still differ from the React version.
+Use the same viewport, theme, backdrop and control state when comparing with a web screenshot. The native renderer follows the React page in these areas:
+
+- **Layout:** line heights are rounded to Chromium's 1/64 px layout unit, and paragraphs follow `text-wrap: pretty`. Table headers follow the collapsed-border box.
+- **Glass:** corners follow `corner-shape`, the rim shine is weaker in dark mode, and the backdrop is read only inside the pane's clip. Wallpapers are pixel-snapped and downscaled through mipmaps.
+- **Sidebar examples:** the Music, Finder, Messages and Notes windows open and close on the sidebar's own `linear()` curves, 450 ms to open and 330 ms to close. This covers the offcanvas slide and the icon rail. Below 480 px the sidebar lies over the content with a scrim. A row choice, the scrim or Escape closes it.
+- **Motion:** press, switch, slider, segmented control, sheet and pop-up motion share the spring and CSS transition timings of the web components.
+
+Refraction inside the lens and blur still differ in detail, as does text rasterization.
 
 Geist font files are distributed under the SIL Open Font License. [Font license](./assets/fonts/OFL.txt) · [Bitmap and font decoders](./third_party/)
