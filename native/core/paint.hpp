@@ -49,6 +49,9 @@ public:
     void begin(int pixelWidth, int pixelHeight, float displayScale, Color color);
     Rect clip(Rect rect);
     Rect bounds() const { return {0, 0, static_cast<float>(width) / scale, static_cast<float>(height) / scale}; }
+    // The corners' shape, as CSS's corner-shape: superellipse(k) is 2^k here, 2 being round. What's
+    // filled, outlined, shadowed or made of glass from here on takes it.
+    float corners = 2;
     // Device pixels to a CSS pixel.
     float pixelScale() const { return scale; }
     Rect clipping() const { return limit; }

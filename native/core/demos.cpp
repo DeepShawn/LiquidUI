@@ -69,7 +69,7 @@ Demo::Demo(const Example* example) : spec(example), scene(example->scene) {
     if (id == "sidebar-icon") { open.to(0, 0, 0, ease, true); selection = 1; values[5] = 1; }
     if (id == "sidebar-scroll") selection = 1;
     if (id == "glass-lens" || id == "lens") values[0] = 150;
-    if (id == "corners") values[0] = 1;
+    if (id == "corners") { values[0] = 1; selection = 1; pick.to(1, true); }
     if (id == "input-trailing") { fields[0] = "240"; fields[1] = "Kelvin"; }
     if (id == "modal-save") fields[0] = "Untitled";
     if (id == "combobox") fields[0] = "Lisbon";
@@ -277,16 +277,24 @@ void Showcase::drawDemo(int index, Rect stage) {
         button({cx - 86, cy - 20, 80, 40}, "Normal", Action::Press, index);
         button({cx + 6, cy - 20, 80, 40}, "None", Action::Press, index, 1);
     // End example
-    // Example: refraction, corners
-    } else if (id == "refraction" || id == "corners") {
-        const bool corners = id == "corners";
-        const float w = std::min(240.f, stage.w - 48);
-        const float exponent = corners ? std::exp2(1 + state.values[0]) : 2;
-        paint.glass({cx - w / 2, cy - 92, w, 120}, corners ? 44 : 36, p.clear, 1,
-                    state.selection == 1 && !corners ? 0 : 18, 1.25f, 1, 1, .58f, 1.35f, 1, 0, exponent);
-        if (corners) button({cx - 40, cy + 39, 80, 40}, "Continue", Action::Press, index);
-        segments({cx - (corners ? 125 : 84), cy + (corners ? 96 : 43), corners ? 250.f : 168.f, 32},
-                 index, Action::Segment, state.selection, corners ? ranges : std::vector<std::string_view>{"On", "Off"});
+    // Example: corners
+    } else if (id == "corners") {
+        // A grid, 20 apart and centred: clear glass 240 by 120 (corners 44), a button and the
+        // segmented control on "week", all with --lg-corner-shape: superellipse(1 + the slider).
+        paint.corners = std::exp2(1 + state.values[0]);
+        const float top = cy - 116;
+        paint.glass({cx - 120, top, 240, 120}, 44, p.clear, 1, 18, 1.25f, 1, 1, .58f, 1.35f);
+        const float w = paint.measure("Continue", 14) + 32;
+        button({cx - w / 2, top + 140, w, 40}, "Continue", Action::Press, index);
+        segments({cx - 126, top + 200, 252, 32}, index, Action::Segment, state.selection, ranges);
+        paint.corners = 2;
+    // End example
+    // Example: refraction
+    } else if (id == "refraction") {
+        // A grid, 20 apart and centred: clear glass 240 by 120 (corners 36) and the switch for it.
+        const float w = std::min(240.f, stage.w - 48), top = cy - 86;
+        paint.glass({cx - w / 2, top, w, 120}, 36, p.clear, 1, state.selection == 1 ? 0 : 18, 1.25f, 1, 1, .58f, 1.35f);
+        segments({cx - 84, top + 140, 168, 32}, index, Action::Segment, state.selection, {"On", "Off"});
     // End example
     // Example: backdrop
     } else if (id == "backdrop") {
@@ -335,22 +343,44 @@ void Showcase::drawDemo(int index, Rect stage) {
     // End example
     // Example: scroll-area
     } else if (id == "scroll-area") {
-        const float w = std::min(420.f, stage.w - 44);
-        auto window = center(w, std::min(300.f, stage.h - 20));
-        paint.fill(window, 20, p.background);
-        paint.outline(window, 20, 1, p.line);
-        auto before = paint.clip(window.inset(1, 4));
+        // A window 420 by 320 (corners 14, a hairline, 0 12px 40px of shadow), its Toolbar over a
+        // ScrollArea whose bar is the toolbar's 56: what scrolls starts below it and softens as it
+        // passes up behind it. Each note a paragraph, 10 above and below and a line under it.
+        static constexpr std::array<const char*, 4> notes{
+            "Glass that's held in the bar bends what scrolls under it.",
+            "What passes behind the bar goes out of focus, and fades by more than half.",
+            "It ends in a line at the bar's foot, which shows once anything has passed under.",
+            "The scroller starts below the bar, so it's never softened with the rest."};
+        const Rect window = center(std::min(420.f, stage.w - 44), std::min(320.f, stage.h - 20));
+        paint.shadow({window.x, window.y + 12, window.w, window.h}, 14, 24, rgb(0, .06f));
+        paint.fill(window, 14, p.background);
+        const Rect view = window.inset(1, 1);
+        const Rect bar{view.x, view.y, view.w, 56};
+        const auto held = paint.clip(view);
+        const auto behind = paint.grab(bar);
+        float y = view.y + 56 + 4 - state.scrolls[0];
         for (int i = 0; i < 24; ++i) {
-            const float y = window.y + 76 + 40 * i - previewScroll;
-            paint.text("Note " + std::to_string(i + 1), window.x + 16, y, 14, p.foreground);
-            paint.fill({window.x + 16, y + 13, window.w - 32, 1}, 0, p.line);
+            const std::string name = "Note " + std::to_string(i + 1);
+            paint.text(name, view.x + 16, cssBaseline(y + 10, 14, 23.1f), 14, p.foreground, Bold);
+            const Span body{notes[i % notes.size()], 0, nullptr};
+            const float h = richText(&body, 1, {view.x + 16, y + 33.1f, view.w - 32, 0}, 14, 23.1f,
+                                     p.foreground.alpha(p.foreground.a * .6f), Regular, true);
+            y += 33.1f + h + 10;
+            paint.fill({view.x + 16, y, view.w - 32, 1}, 0, p.foreground.alpha(.1f));
+            y += 1;
         }
-        paint.restore(before);
-        paint.glass({window.x + 4, window.y + 4, window.w - 8, 50}, 14, p.glass);
-        paint.text("Notes", window.x + 15, window.y + 28, 15, p.foreground, Semibold);
-        paint.text("24 notes", window.x + 15, window.y + 43, 11, p.muted);
-        button({window.right() - 48, window.y + 9, 32, 32}, "+", Action::Press, index);
-        hit(Action::Scroll, index, 0, window, "Notes");
+        state.scrollLimits[0] = std::max(0.f, y + 16 + state.scrolls[0] - view.bottom());
+        Hit area{view, Action::Scroll, index, 0, "Notes"};
+        area.upper = state.scrollLimits[0] + 2;
+        add(std::move(area));
+        paint.soften(bar, false, behind);
+        paint.restore(held);
+        paint.outline(window, 14, 1, p.line);
+        // The toolbar, 12 in: its title, a spacer, and a New Note group of one.
+        paint.text("Notes", view.x + 16, cssBaseline(view.y + 14.4f, 15, 18), 15, p.text, Bold);
+        paint.text("24 notes", view.x + 16, cssBaseline(view.y + 32.4f, 11, 13.2f), 11, p.quiet);
+        toolbarGroup({view.right() - 12 - 36, view.y + 12, 36, 36}, index, 1, {"M9 3.5v11M3.5 9h11"}, -1, -1, std::nullopt,
+                     std::nullopt, 1.5f);
     // End example
     // Example: window
     } else if (id == "window") {

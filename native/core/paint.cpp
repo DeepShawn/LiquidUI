@@ -340,7 +340,7 @@ void Paint::fill(Rect rect, float radius, Color color) {
         for (int px = area.left; px < area.right; ++px) {
             const float x = (px + 0.5f) / scale;
             if (radius == 0 && color.a >= 1) buffer[static_cast<size_t>(py) * width + px] = packed(color);
-            else blend(px, py, color, unit(0.5f - edge(rect, radius, x, y) * scale));
+            else blend(px, py, color, unit(0.5f - edge(rect, radius, x, y, corners) * scale));
         }
     }
 }
@@ -366,7 +366,7 @@ void Paint::gradient(Rect rect, float radius, float degrees, const std::vector<s
                     break;
                 }
             }
-            blend(px, py, color, unit(0.5f - edge(rect, radius, x, y) * scale));
+            blend(px, py, color, unit(0.5f - edge(rect, radius, x, y, corners) * scale));
         }
     }
 }
@@ -378,7 +378,7 @@ void Paint::outline(Rect rect, float radius, float thickness, Color color) {
     for (int py = area.top; py < area.bottom; ++py) {
         const float y = (py + 0.5f) / scale;
         for (int px = area.left; px < area.right; ++px) {
-            const float d = -edge(rect, radius, (px + 0.5f) / scale, y);
+            const float d = -edge(rect, radius, (px + 0.5f) / scale, y, corners);
             blend(px, py, color, std::min(unit(d * scale + 0.5f), unit((thickness - d) * scale + 0.5f)));
         }
     }
@@ -392,7 +392,7 @@ void Paint::outside(Rect rect, float radius, Color background) {
         for (int px = area.left; px < area.right; ++px) {
             const float x = (px + 0.5f) / scale;
             if (x > rect.x + radius && x < rect.right() - radius) continue;
-            const float alpha = unit(0.5f + edge(rect, radius, x, y) * scale);
+            const float alpha = unit(0.5f + edge(rect, radius, x, y, corners) * scale);
             if (alpha > 0) blend(px, py, background, alpha);
         }
     }
@@ -403,7 +403,7 @@ void Paint::shadow(Rect rect, float radius, float blur, Color color) {
     for (int py = area.top; py < area.bottom; ++py) {
         const float y = (py + .5f) / scale;
         for (int px = area.left; px < area.right; ++px) {
-            const float distance = std::max(0.f, edge(rect, radius, (px + .5f) / scale, y)) / blur;
+            const float distance = std::max(0.f, edge(rect, radius, (px + .5f) / scale, y, corners)) / blur;
             blend(px, py, color, std::exp(-distance * distance * 1.4f));
         }
     }
@@ -688,7 +688,7 @@ void Paint::wallpaper(int scene, Rect rect, float radius) {
         const float fy = iy - top;
         for (int px = area.left; px < area.right; ++px) {
             const float x = (px + 0.5f) / scale;
-            const float coverage = radius <= 0 ? 1 : unit(0.5f - edge(rect, radius, x, y) * scale);
+            const float coverage = radius <= 0 ? 1 : unit(0.5f - edge(rect, radius, x, y, corners) * scale);
             if (coverage == 0) continue;
             const float ix = std::clamp((x - rect.cx()) / fit + image.width / 2.f - 0.5f, 0.f, float(image.width - 1));
             const int left = int(ix), right = std::min(left + 1, image.width - 1);
@@ -714,6 +714,7 @@ void Paint::wallpaper(int scene, Rect rect, float radius) {
 void Paint::glass(Rect rect, float radius, Color tint, float blur, float depth,
                   float bend, float split, float zoom, float shine, float saturation, float backdropScale,
                   float angle, float exponent, float gain, RimLight rim) {
+    if (exponent == 2) exponent = corners;
     if (rect.w <= 0 || rect.h <= 0) return;
     if (angle == 0 && exponent == 2 && backdropScale == 1 && tint.a == 1 &&
         (shine == 0 || (tint.r == 255 && tint.g == 255 && tint.b == 255))) {
