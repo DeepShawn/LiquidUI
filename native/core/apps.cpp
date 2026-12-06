@@ -140,12 +140,16 @@ void Showcase::appDemo(Demo& state, int index, Rect stage) {
     const auto muted = p.muted;
     paint.fill(stage, 0, window);
 
-    const float amount = std::clamp(float(state.open.value), 0.f, 1.f);
-    const float sideWidth = messages ? 270 : 240;
+    // Narrower than its breakpoint (480; Finder's is 0), it lies over the content: 280 wide at most.
+    state.over = !finder && stage.w < 480;
+    const bool over = state.over;
+    const float amount = std::clamp(float((over ? state.openOver : state.open).value), 0.f, 1.f);
+    const float sideWidth = over ? std::min(280.f, stage.w - 16) : messages ? 270 : 240;
     const float header = finder ? 54 : 102;
     // Offcanvas, the panel slides out to the left; as icons, it narrows to 50.
     const float panelWidth = finder ? 50 + (sideWidth - 50) * amount : sideWidth;
-    const Rect panel{stage.x + 8 - (finder ? 0 : (sideWidth + 9) * (1 - amount)), stage.y + 8, panelWidth, stage.h - 16};
+    const float slide = sideWidth + (over ? 8 : 9);
+    const Rect panel{stage.x + 8 - (finder ? 0 : slide * (1 - amount)), stage.y + 8, panelWidth, stage.h - 16};
     // Down to its icons (Finder's, collapsed): rows go to the width of their icons with the panel's
     // timing, their labels cut off by them; counts are put away at once; the headings keep their line
     // and fade (opacity 200ms ease).
@@ -156,7 +160,8 @@ void Showcase::appDemo(Demo& state, int index, Rect stage) {
         moving |= headings.step(now);
     }
     // The content keeps clear of the panel with a border, which is drawn on whole device pixels.
-    const float edge = std::floor((finder ? panel.right() - stage.x : (8 + sideWidth) * amount) * paint.pixelScale()) / paint.pixelScale();
+    // Over it, it takes none of the content's room.
+    const float edge = over ? 0 : std::floor((finder ? panel.right() - stage.x : (8 + sideWidth) * amount) * paint.pixelScale()) / paint.pixelScale();
     const float mainX = stage.x + edge;
     const Rect main{mainX, stage.y, stage.right() - mainX, stage.h};
 
@@ -300,52 +305,94 @@ void Showcase::appDemo(Demo& state, int index, Rect stage) {
 
     // ---- The toolbar over it: 16px in, past the trigger's room once the panel's away.
     // --lg-sidebar-trigger-room: whatever of the trigger's 44px the content's edge no longer covers.
-    const float barLeft = main.x + 16 + (finder ? 0 : std::max(0.f, 44 - edge));
+    const float barLeft = main.x + 16 + (finder ? 0 : over ? 44 : std::max(0.f, 44 - edge));
     const auto groupGlass = night ? rgb(0x595755, .62f) : rgb(0xe6e6e6, .6f);
-    const auto title = [&](std::string_view name, std::string_view subtitle, float x) {
-        if (subtitle.empty()) paint.text(name, x + 4, cssBaseline(stage.y + 25, 15, 18), 15, fg, Bold);
-        else {
-            paint.text(name, x + 4, cssBaseline(stage.y + 18.4f, 15, 18), 15, fg, Bold);
-            paint.text(subtitle, x + 4, cssBaseline(stage.y + 36.4f, 11, 13.2f), 11, p.quiet);
+    // A Toolbar's row: its items 8 apart, groups as wide as they are, the title (4px in at each
+    // end) giving way first, down to nothing, with its words cut short; the spacer takes what's
+    // left. What still doesn't fit runs on past the end.
+    struct Item {
+        float width;
+        bool title = false, spacer = false;
+    };
+    const auto place = [&](std::vector<Item>& items, std::string_view name, std::string_view subtitle) {
+        float fixed = 8.f * (items.size() - 1);
+        for (const auto& item : items) fixed += item.title || item.spacer ? 0 : item.width;
+        const float natural = std::max(paint.measure(name, 15, Bold), subtitle.empty() ? 0 : paint.measure(subtitle, 11)) + 8;
+        const float free = std::max(0.f, main.right() - 16 - barLeft - fixed);
+        std::vector<float> at;
+        float x = barLeft;
+        for (auto& item : items) {
+            if (item.title) item.width = std::min(natural, free);
+            if (item.spacer) item.width = std::max(0.f, free - std::min(natural, free));
+            at.push_back(x);
+            x += item.width + 8;
         }
+        return at;
+    };
+    const auto title = [&](std::string_view name, std::string_view subtitle, float x, float width) {
+        const float room = width - 8;
+        if (room <= 0) return;
+        const auto held = paint.clip({x + 4, stage.y, room, 60});
+        if (subtitle.empty()) paint.text(fitted(name, room, 15, Bold), x + 4, cssBaseline(stage.y + 25, 15, 18), 15, fg, Bold);
+        else {
+            paint.text(fitted(name, room, 15, Bold), x + 4, cssBaseline(stage.y + 18.4f, 15, 18), 15, fg, Bold);
+            paint.text(fitted(subtitle, room, 11), x + 4, cssBaseline(stage.y + 36.4f, 11, 13.2f), 11, p.quiet);
+        }
+        paint.restore(held);
     };
     const float barTop = stage.y + 16;
     if (music) {
         static constexpr std::array<std::string_view, 9> titles{"Home", "Radio", "Recently Added", "Artists", "Albums", "Songs",
                                                                "All Playlists", "Focus", "Kelvin"};
-        toolbarGroup({barLeft, barTop, 84, 36}, index, 20, {backIcon, forwardIcon}, -1, 21, groupGlass, fg, 1.5f);
-        title(titles[std::clamp(state.selection, 0, 8)], "", barLeft + 92);
-        toolbarGroup({main.right() - 144, barTop, 84, 36}, index, 22,
+        const auto name = titles[std::clamp(state.selection, 0, 8)];
+        std::vector<Item> items{{84}, {0, true}, {0, false, true}, {84}, {36}};
+        const auto at = place(items, name, "");
+        toolbarGroup({at[0], barTop, 84, 36}, index, 20, {backIcon, forwardIcon}, -1, 21, groupGlass, fg, 1.5f);
+        title(name, "", at[1], items[1].width);
+        toolbarGroup({at[3], barTop, 84, 36}, index, 22,
                      {"M2.5 5h2.5c3 0 4 8 7 8h3.5M13.5 11l2 2-2 2M2.5 13h2.5c1 0 1.8-.9 2.5-2M10.5 7c.5-1.1 1.1-2 2-2h3M13.5 3l2 2-2 2",
                       "M5.5 3.5v11l9-5.5z"}, state.check[2] ? 22 : -1, -1, groupGlass, fg, 1.5f);
-        toolbarGroup({main.right() - 52, barTop, 36, 36}, index, 24, {ellipsisIcon}, -1, -1, groupGlass, fg, 1);
+        toolbarGroup({at[4], barTop, 36, 36}, index, 24, {ellipsisIcon}, -1, -1, groupGlass, fg, 1);
     } else if (finder) {
         static constexpr std::array<std::string_view, 4> places{"Recents", "Desktop", "Documents", "Downloads"};
-        toolbarGroup({barLeft, barTop, 84, 36}, index, 20, {backIcon, forwardIcon}, -1, 21, groupGlass, fg, 1.5f);
-        title(places[std::clamp(state.selection, 0, 3)], "16 items", barLeft + 92);
-        toolbarGroup({main.right() - 232, barTop, 124, 36}, index, 22, {gridIcon, listIcon, "M3 3.5h12v11H3zM7 3.5v11M11 3.5v11"},
+        const auto name = places[std::clamp(state.selection, 0, 3)];
+        std::vector<Item> items{{84}, {0, true}, {0, false, true}, {124}, {84}};
+        const auto at = place(items, name, "16 items");
+        toolbarGroup({at[0], barTop, 84, 36}, index, 20, {backIcon, forwardIcon}, -1, 21, groupGlass, fg, 1.5f);
+        title(name, "16 items", at[1], items[1].width);
+        toolbarGroup({at[3], barTop, 124, 36}, index, 22, {gridIcon, listIcon, "M3 3.5h12v11H3zM7 3.5v11M11 3.5v11"},
                      22 + int(state.values[5]), -1, groupGlass, fg, 1.5f);
-        toolbarGroup({main.right() - 100, barTop, 84, 36}, index, 25,
+        toolbarGroup({at[4], barTop, 84, 36}, index, 25,
                      {"M9 11V2.5M6 5l3-3 3 3M4.5 8.5v6h9v-6", "M8 13A5 5 0 1 0 8 3a5 5 0 0 0 0 10zM11.5 11.5 15 15"}, -1, -1, groupGlass, fg, 1.5f);
     } else if (messages) {
-        title(people[std::clamp(state.selection, 0, 9)].name, "", barLeft);
-        toolbarGroup({main.right() - 96, barTop, 36, 36}, index, 22,
+        const auto name = people[std::clamp(state.selection, 0, 9)].name;
+        std::vector<Item> items{{0, true}, {0, false, true}, {36}, {36}};
+        const auto at = place(items, name, "");
+        title(name, "", at[0], items[0].width);
+        toolbarGroup({at[2], barTop, 36, 36}, index, 22,
                      {"M2.5 5.5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1zM11.5 8l4-2.5v7l-4-2.5"}, -1, -1, groupGlass, fg, 1.5f);
-        toolbarGroup({main.right() - 52, barTop, 36, 36}, index, 23,
+        toolbarGroup({at[3], barTop, 36, 36}, index, 23,
                      {"M9 15.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM9 8.5v4M9 5.5h.01"}, -1, -1, groupGlass, fg, 1.5f);
         // .demo-compose: a field for the message, 8px down and 16 in.
         input({main.x + 16, main.bottom() - 52, main.w - 32, 40}, "Message", state.fields[1], index, 1);
     } else {
-        std::vector<std::string_view> names;
-        for (std::string_view name : {"All iCloud", "Notes", "Recipes", "Travel", "Reading", "Work", "Garden", "House", "Drafts", "Receipts",
-                                      "Sketches", "Meeting Notes", "Lists", "Journal", "Archive", "Family", "Book Club", "Allotment", "Road Trip"})
-            names.push_back(name);
-        title(names[std::clamp(state.selection, 0, 18)], "iCloud", barLeft);
-        toolbarGroup({main.right() - 52, barTop, 36, 36}, index, 22, {"M9 3.5v11M3.5 9h11"}, -1, -1, groupGlass, fg, 1.5f);
+        static constexpr std::array<std::string_view, 19> names{"All iCloud", "Notes", "Recipes", "Travel", "Reading", "Work", "Garden",
+                                                                "House", "Drafts", "Receipts", "Sketches", "Meeting Notes", "Lists",
+                                                                "Journal", "Archive", "Family", "Book Club", "Allotment", "Road Trip"};
+        const auto name = names[std::clamp(state.selection, 0, 18)];
+        std::vector<Item> items{{0, true}, {0, false, true}, {36}};
+        const auto at = place(items, name, "iCloud");
+        title(name, "iCloud", at[0], items[0].width);
+        toolbarGroup({at[2], barTop, 36, 36}, index, 22, {"M9 3.5v11M3.5 9h11"}, -1, -1, groupGlass, fg, 1.5f);
     }
 
     // ---- The sidebar: a panel of glass, its header, its rows passing up under the header (and
     // the footer) and out of focus there, and its trigger.
+    // Over the content, a scrim (20% black) comes and goes behind it over 300 ms, and closes it.
+    if (over && state.scrim.value > 0) {
+        paint.fill(stage, 0, rgb(0, .2f * float(state.scrim.value)));
+        if (state.openOver.target > .5) hit(Action::Option, index, 14, stage, "Close Sidebar");
+    }
     if (panel.right() > stage.x) {
         const auto sidebarGlass = messages ? (night ? rgb(0x2f2e2d, .62f) : rgb(0xecebea, .6f))
                                            : (night ? rgb(0x131313, .62f) : rgb(0xe3e2e1, .6f));
@@ -480,11 +527,11 @@ void Showcase::appDemo(Demo& state, int index, Rect stage) {
     // content's (16); down to icons, it eases to the middle of the rail.
     const float gone = 1 - amount;
     const float triggerX = finder ? std::lerp(stage.x + 15, stage.x + 8 + sideWidth - 44, amount)
-                                  : stage.x + std::max(16.f, 8 + sideWidth - 44 - gone * (sideWidth + 9));
+                                  : stage.x + std::max(16.f, 8 + sideWidth - 44 - gone * slide);
     const Rect trigger{triggerX, stage.y + 16, 36, 36};
     const Rect drawn = pressedBox(trigger, index, Action::Option, 10, 10);
-    const auto over = night ? rgb(0x595755, .62f) : rgb(0xfafafa, .6f);
-    paint.glass(drawn, 18, mix(p.field, over, finder ? 1 : amount), 3, 6, 1, .5f, 1, night ? .27f : .5f, 1.95f, 1, 0, 2, 1,
+    const auto onPanel = night ? rgb(0x595755, .62f) : rgb(0xfafafa, .6f);
+    paint.glass(drawn, 18, mix(p.field, onPanel, finder ? 1 : amount), 3, 6, 1, .5f, 1, night ? .27f : .5f, 1.95f, 1, 0, 2, 1,
                 RimLight::Along);
     paint.outline(drawn.inset(-.5f, -.5f), 18.5f, .5f, p.fieldEdge);
     if (isHeld(Action::Option, index, 10)) paint.fill(drawn, 18, p.selection);

@@ -52,6 +52,10 @@ struct Demo {
     // A sidebar example's sidebar, open (1) or away, on the sidebar's own timing; and what its
     // scroll areas have scrolled (sidebar, main), and how far they can.
     Tween open{1};
+    // Below its breakpoint it lies over the content instead, closed until asked for (its own
+    // state, as SidebarProvider keeps openMobile), with a scrim behind it.
+    Tween openOver{0}, scrim{0};
+    bool over = false;
     float scrolls[2]{}, scrollLimits[2]{};
     int count = 3;
     int panel = 0;
@@ -97,6 +101,8 @@ private:
     void show(Popup kind, int demo, Rect anchor);
     void dismiss();
     void track(Demo& demo, float x, float y);
+    // A sidebar example's sidebar opened or closed: beside the content, or over it.
+    void sidebarTo(Demo& demo, bool open);
     bool dark() const { return chosenTheme.value_or(systemDark); }
     bool isHeld(Action action, int demo, int item = 0) const;
     float add(Hit hit);

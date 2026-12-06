@@ -137,6 +137,16 @@ void Showcase::track(Demo& demo, float x, float y) {
     moving = true;
 }
 
+void Showcase::sidebarTo(Demo& demo, bool open) {
+    // It comes in over 450 ms and goes over 330, on the library's own curves; a scrim fades in and
+    // out behind it over 300 (ease) while it's over the content.
+    static constexpr double opens[] = {0, .066, .203, .356, .497, .617, .714, .789, .847, .89, .922, .945, .962, .974, .982, .988, .992, .995, .998, .999, 1};
+    static constexpr double closes[] = {0, .148, .267, .385, .481, .578, .652, .726, .778, .83, .867, .896, .919, .941, .956, .967, .978, .985, .993, 1};
+    (demo.over ? demo.openOver : demo.open).to(open ? 1 : 0, now, open ? .45 : .33, open ? Easing::linear(opens) : Easing::linear(closes), reduced);
+    if (demo.over) demo.scrim.to(open ? 1 : 0, now, .3, ease, reduced);
+    moving = true;
+}
+
 void Showcase::dismiss() {
     if (overlay == Popup::Sheet) {
         sheetLeaving = true;
@@ -235,6 +245,8 @@ void Showcase::activate(const Hit& hit, float x, float y) {
             else {
                 state->selection = hit.item;
                 state->pick.to(hit.item, reduced);
+                // Over the content, it's in the way of what was just opened.
+                if (id.starts_with("sidebar") && state->over) sidebarTo(*state, false);
             }
             break;
         case Action::Step:
@@ -265,11 +277,10 @@ void Showcase::activate(const Hit& hit, float x, float y) {
             break;
         case Action::Option:
             if (hit.item == 10 && id.starts_with("sidebar")) {
-                // The sidebar comes in over 450 ms and goes over 330, on the library's own curves.
-                const bool opening = state->open.target < .5;
-                static constexpr double opens[] = {0, .066, .203, .356, .497, .617, .714, .789, .847, .89, .922, .945, .962, .974, .982, .988, .992, .995, .998, .999, 1};
-                static constexpr double closes[] = {0, .148, .267, .385, .481, .578, .652, .726, .778, .83, .867, .896, .919, .941, .956, .967, .978, .985, .993, 1};
-                state->open.to(opening ? 1 : 0, now, opening ? .45 : .33, opening ? Easing::linear(opens) : Easing::linear(closes), reduced);
+                sidebarTo(*state, (state->over ? state->openOver : state->open).target < .5);
+            } else if (hit.item == 14 && id.starts_with("sidebar")) {
+                // The scrim: out of the way of what's under it.
+                sidebarTo(*state, false);
             } else if (hit.item == 10) state->panel ^= 1;
             else if (hit.item == 11) state->panel = std::min(state->panel + 1, 3);
             else if (hit.item == 12 && !sheetLeaving && sheetRestCount > 1) {
@@ -532,6 +543,8 @@ bool Showcase::key(LiquidUIKey pressedKey, unsigned modifiers) {
         if (overlay != Popup::None) dismiss();
         else if (editor) editor.reset();
         else if (!wide && mobileOpen) mobileOpen = false;
+        else if (auto over = std::find_if(demos.begin(), demos.end(), [](const Demo& demo) { return demo.over && demo.openOver.target > .5; });
+                 over != demos.end()) sidebarTo(*over, false);
         else return false;
         moving = true;
         return true;
@@ -864,6 +877,8 @@ void Showcase::draw(int pixelWidth, int pixelHeight, float scale, double time) {
         moving |= demo.position.step(elapsed, 1000, 80);
         moving |= demo.spin.step(elapsed, 600, 46);
         moving |= demo.open.step(now);
+        moving |= demo.openOver.step(now);
+        moving |= demo.scrim.step(now);
         moving |= demo.morphWidth.step(elapsed, 600, 46);
         if (demo.keyHeldUntil > 0) {
             if (now >= demo.keyHeldUntil) {

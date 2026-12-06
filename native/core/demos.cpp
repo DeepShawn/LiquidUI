@@ -136,22 +136,28 @@ void Showcase::drawDemo(int index, Rect stage) {
             ? std::array<std::string_view, 3>{"Regular, blue", "Clear, blue", "Clear, pink"}
             : std::array<std::string_view, 3>{"Regular", "Clear", "Default"};
         const std::array<std::string_view, 3> descriptions{"Frosted", "See-through", "For controls"};
+        // Cards 16 18 in (132 wide, or 150 tinted), corners 24, in a row that wraps, 12 apart, in the
+        // stage's 24px of padding; tinted, the glass is 86% of the colour (70% on clear).
         const float width = tinted ? 150 : 132;
-        const float height = tinted ? 55 : 77;
-        const int columns = std::clamp(int((stage.w - 36 + 12) / (width + 12)), 1, 3);
+        const float line = std::floor(24.75f * 64) / 64, note = std::floor(19.8f * 64) / 64;
+        const float height = 16 + line + (tinted ? 0 : 2 + note) + 16;
+        const int columns = std::clamp(int((stage.w - 48 + 12) / (width + 12)), 1, 3);
         const int rows = (3 + columns - 1) / columns;
         for (int i = 0; i < 3; ++i) {
             const int column = i % columns, row = i / columns;
             const int count = std::min(columns, 3 - row * columns);
-            Rect card{cx - (count * (width + 12) - 12) / 2 + column * (width + 12),
-                      cy - (rows * (height + 12) - 12) / 2 + row * (height + 12), width, height};
-            if (isHeld(Action::Press, index, i) && !reduced) card = card.scaled(1.04f, 1.04f);
+            const Rect at{cx - (count * (width + 12) - 12) / 2 + column * (width + 12),
+                          cy - (rows * (height + 12) - 12) / 2 + row * (height + 12), width, height};
+            // Interactive: a press grows and pulls it as it does a button.
+            const Rect card = pressedBox(at, index, Action::Press, i, i);
             const float frost = i == 0 ? 14 : (i == 1 ? .5f : 3);
-            const auto tint = tinted ? rgb(i == 2 ? 0xff375f : 0x0088ff, i == 0 ? .55f : .38f) : (i == 1 ? p.clear : p.glass);
+            const auto tint = tinted ? rgb(i == 2 ? 0xff375f : 0x0088ff, i == 0 ? .86f : .7f) : (i == 1 ? p.clear : p.glass);
             paint.glass(card, 24, tint, frost, 12, 1.1f, 1, 1, .42f);
-            paint.text(names[i], card.x + 18, card.y + 29, 15, p.foreground, Semibold);
-            if (!tinted) paint.text(descriptions[i], card.x + 18, card.y + 49, 12, p.foreground.alpha(.7f));
-            hit(Action::Press, index, i, card, names[i]);
+            paint.text(names[i], card.x + 18, cssBaseline(card.y + 16, 15, line), 15, tinted ? rgb(0xffffff) : p.foreground, Semibold);
+            if (!tinted) paint.text(descriptions[i], card.x + 18, cssBaseline(card.y + 16 + line + 2, 12, note), 12, p.foreground.alpha(.7f));
+            Hit button{at, Action::Press, index, i, std::string(names[i])};
+            button.pressArea = at;
+            add(std::move(button));
         }
     // End example
     // Example: lens, glass-lens
@@ -395,7 +401,9 @@ void Showcase::drawDemo(int index, Rect stage) {
             "What passes behind the bar goes out of focus, and fades by more than half.",
             "It ends in a line at the bar's foot, which shows once anything has passed under.",
             "The scroller starts below the bar, so it's never softened with the rest."};
-        const Rect window = center(std::min(420.f, stage.w - 44), std::min(320.f, stage.h - 20));
+        // It keeps its size: where the stage is narrower, it starts at the stage's padding and runs
+        // on past the far edge.
+        const Rect window{stage.x + std::max(24.f, (stage.w - 420) / 2), cy - 160, 420, 320};
         paint.shadow({window.x, window.y + 12, window.w, window.h}, 14, 24, rgb(0, .06f));
         paint.fill(window, 14, p.background);
         const Rect view = window.inset(1, 1);
