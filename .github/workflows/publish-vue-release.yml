@@ -1,0 +1,77 @@
+name: Upload LiquidUI for Vue 1.0.4 release assets
+
+on:
+  push:
+    branches: [release/publish-vue-v1.0.4]
+    paths: [.github/workflows/publish-vue-release.yml]
+
+permissions:
+  actions: read
+  contents: write
+
+env:
+  GH_REPO: ${{ github.repository }}
+  GH_TOKEN: ${{ github.token }}
+  RELEASE_ID: '470991526'
+  RELEASE_SHA: 66b7caf6201ce382edaba9f83e1aee3e3326fedd
+  RELEASE_TAG: vue-v1.0.4
+  TESTED_SHA: 6d60b0c534d9385dfe785c0ab5e8e1e0f56e84b5
+  BUILD_RUN: '47623136676'
+
+jobs:
+  upload:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify the draft and tested source tree
+        run: |
+          gh api "repos/$GH_REPO/releases/$RELEASE_ID" |
+            jq -e --arg tag "$RELEASE_TAG" --arg sha "$RELEASE_SHA" '.draft and .tag_name == $tag and .target_commitish == $sha'
+          gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN" |
+            jq -e --arg sha "$TESTED_SHA" '.event == "pull_request" and .head_sha == $sha and .conclusion == "success"'
+          published_tree=$(gh api "repos/$GH_REPO/git/commits/$RELEASE_SHA" --jq '.tree.sha')
+          tested_tree=$(gh api "repos/$GH_REPO/git/commits/$TESTED_SHA" --jq '.tree.sha')
+          test "$published_tree" = "$tested_tree"
+
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.BUILD_RUN }}
+          name: LiquidUI-vue
+          path: release-assets
+
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.BUILD_RUN }}
+          name: LiquidUI-vue-web
+          path: vue-showcase
+
+      - name: Verify the tarball and package the Vue showcase
+        run: |
+          echo '0b29410e7ece13fa7e80570219a6d4a92f3faa0c63d5431037f1111454c99646  release-assets/liquidui-vue-1.0.4.tgz' | sha256sum -c
+          tar -xOf release-assets/liquidui-vue-1.0.4.tgz package/package.json |
+            jq -e '.name == "@liquidui/vue" and .version == "1.0.4"'
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          showcase = Path("vue-showcase")
+          with ZipFile("release-assets/LiquidUI-vue-1.0.4-web.zip", "w", ZIP_DEFLATED) as output:
+              for entry in sorted(showcase.rglob("*")):
+                  if entry.is_file():
+                      output.writestr(str(entry.relative_to(showcase)), entry.read_bytes())
+              assert {"index.html", "LICENSE.txt"} <= set(output.namelist())
+          PY
+
+      - name: Upload and check the verified assets
+        run: |
+          api="repos/$GH_REPO/releases/$RELEASE_ID"
+          for file in release-assets/liquidui-vue-1.0.4.tgz release-assets/LiquidUI-vue-1.0.4-web.zip; do
+            name=$(basename "$file")
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            if ! gh api "$api" | jq -e --arg name "$name" '.assets | any(.name == $name)' >/dev/null; then
+              gh release upload "$RELEASE_TAG" "$file"
+            fi
+            gh api "$api" | jq -e --arg name "$name" --arg digest "$digest" '.assets | any(.name == $name and .state == "uploaded" and .digest == $digest)'
+          done
