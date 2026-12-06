@@ -63,6 +63,7 @@ void Showcase::navigate(int destination, bool remember) {
     copyBlocks.clear();
     copyShown.clear();
     buttonFills.clear();
+    transitions.clear();
     copiedBlock = -1;
     moving = true;
 }
@@ -213,7 +214,12 @@ void Showcase::activate(const Hit& hit, float x, float y) {
             if (state) state->fields[hit.item].clear();
             else search.clear();
             break;
-        case Action::Press: if (id == "spinner-button") state->loadingUntil = now + 2; break;
+        case Action::Press:
+            if (id == "spinner-button") state->loadingUntil = now + 2;
+            if (id == "toolbar" && (hit.item == 22 || hit.item == 23)) state->selection = hit.item - 22;
+            if (id == "window" && (hit.item == 22 || hit.item == 23)) state->values[5] = float(hit.item - 22);
+            if (id == "window" && hit.item == 24) show(Popup::Sheet, hit.demo, hit.box);
+            break;
         case Action::Toggle:
             state->check[hit.item] = !state->check[hit.item];
             if (hit.item == 0) state->position.to(state->check[0] ? 1 : 0, reduced);
@@ -223,13 +229,17 @@ void Showcase::activate(const Hit& hit, float x, float y) {
             adjust(hit, sliderFraction(hit.box, x));
             break;
         case Action::Segment:
-            state->selection = hit.item;
-            state->pick.to(hit.item, reduced);
-            if (id == "window" && hit.item == 1) show(Popup::Sheet, hit.demo, hit.box);
-            if (id == "window" && hit.item == 2) show(Popup::Dialog, hit.demo, hit.box);
+            // The window example's radios and sidebar rows are its own; its segmented control is the demo's.
+            if (id == "window" && hit.item >= 40) state->page = hit.item - 40;
+            else if (id == "window" && hit.item >= 30) state->radio = hit.item - 30;
+            else {
+                state->selection = hit.item;
+                state->pick.to(hit.item, reduced);
+            }
             break;
         case Action::Step:
-            state->count = std::clamp(state->count + hit.item, 1, id == "modal-print" ? 99 : 10);
+            state->count = std::clamp(state->count + hit.item, id == "window" ? 0 : 1,
+                                      id == "modal-print" ? 99 : id == "window" ? 9 : 10);
             break;
         case Action::Open:
             if (id.starts_with("sheet") || (id == "window" && hit.item == 1)) show(Popup::Sheet, hit.demo, hit.box);
@@ -241,7 +251,7 @@ void Showcase::activate(const Hit& hit, float x, float y) {
         case Action::Choose:
             if (!hit.item) show(Popup::Select, hit.demo, hit.box);
             else {
-                if (overlay == Popup::Select) state->selection = hit.item - 1;
+                if (overlay == Popup::Select) state->choice = hit.item - 1;
                 if (overlay == Popup::Combo) {
                     state->fields[0] = hit.label;
                     state->panel = 0;
@@ -302,12 +312,7 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
             if (pressed->action == Action::Press || pressed->action == Action::Open || pressed->action == Action::Step) {
                 demo.pressX = x;
                 demo.pressY = y;
-                demo.pressBox = pressed->box;
-                // A stepper is pressed whole: both its halves.
-                if (pressed->action == Action::Step) {
-                    if (pressed->item > 0) demo.pressBox.x -= demo.pressBox.w;
-                    demo.pressBox.w *= 2;
-                }
+                demo.pressBox = pressed->pressArea.w > 0 ? pressed->pressArea : pressed->box;
                 track(demo, x, y);
             }
             // A stepper steps as it's pressed, and held, again after 450 ms and then ten times a second.
@@ -560,13 +565,14 @@ bool Showcase::key(LiquidUIKey pressedKey, unsigned modifiers) {
         const auto current = *focus;
         // Enter and Space press a button as a pointer does, and the press shows
         // for at least 120 ms: grown from its middle, then let go.
-        if (current.demo >= 0 && (current.action == Action::Press || current.action == Action::Open)) {
+        if (current.demo >= 0 && (current.action == Action::Press || current.action == Action::Open || current.action == Action::Step)) {
             auto& demo = demos[current.demo];
             demo.pressedAction = current.action;
             demo.pressedItem = current.item;
             demo.pressedByTouch = false;
             demo.lift.to(1, reduced);
-            const float grown = 1 + 6 / std::max({current.box.w, current.box.h, 1.f});
+            const auto area = current.pressArea.w > 0 ? current.pressArea : current.box;
+            const float grown = 1 + 6 / std::max({area.w, area.h, 1.f});
             for (int i = 0; i < 4; ++i) demo.press[i].to(i < 2 ? grown : 0);
             demo.keyHeldUntil = now + .12;
             moving = true;

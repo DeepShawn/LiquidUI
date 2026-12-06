@@ -56,7 +56,7 @@ Rect menuShape(Rect anchor, Rect target, bool up, float t, float& radius, float&
 
 Demo::Demo(const Example* example) : spec(example), scene(example->scene) {
     const std::string_view id = spec->id;
-    if (id == "switch" || id == "checkbox" || id.starts_with("sheet") || id.starts_with("modal")) {
+    if (id == "switch" || id == "checkbox" || id.starts_with("sheet") || id.starts_with("modal") || id == "window") {
         check[0] = true;
         position.to(1, true);
     }
@@ -65,6 +65,7 @@ Demo::Demo(const Example* example) : spec(example), scene(example->scene) {
         pick.to(1, true);
     }
     if (id == "radio-group") selection = 2;
+    if (id == "window") check[1] = true;
     if (id == "glass-lens" || id == "lens") values[0] = 150;
     if (id == "corners") values[0] = 1;
     if (id == "input-trailing") { fields[0] = "240"; fields[1] = "Kelvin"; }
@@ -190,10 +191,15 @@ void Showcase::drawDemo(int index, Rect stage) {
         const std::array<std::string_view, 3> choices = radio
             ? std::array<std::string_view, 3>{"Light", "Dark", "Automatic"}
             : std::array<std::string_view, 3>{"Show hidden files", "Keep folders on top", "Sync all albums"};
-        const float width = radio ? 92 : 151;
+        // Rows of a 20px box and its label 8px after it: 15px labels 12px apart in the
+        // checkbox example, a radio group's 14px ones 10px apart; the block centred.
+        const float size = radio ? 14 : 15, line = size * 1.65f, gap = radio ? 10 : 12;
+        float width = 0;
+        for (const auto choice : choices) width = std::max(width, 28 + paint.measure(choice, size));
+        const float top = cy - (3 * line + 2 * gap) / 2;
         for (int i = 0; i < 3; ++i) {
-            check({cx - width / 2, cy - 38 + 27.f * i, width, 22}, index, i, choices[i],
-                  radio ? state.selection == i : state.check[i], radio, !radio && i == 2 && state.panel == 0);
+            check({cx - width / 2, top + (line + gap) * i, width, line}, index, i, choices[i],
+                  radio ? state.selection == i : state.check[i], radio, !radio && i == 2 && state.panel == 0, size);
         }
     // End example
     // Example: stepper
@@ -207,7 +213,10 @@ void Showcase::drawDemo(int index, Rect stage) {
     // End example
     // Example: select
     } else if (id == "select") {
-        fieldChevron(center(130, 40), index, "Appearance", appearances[state.selection]);
+        // As wide as its widest choice, as a <select> is.
+        float widest = 0;
+        for (const auto choice : appearances) widest = std::max(widest, paint.measure(choice, 14));
+        fieldChevron(center(16 + widest + 36, 40), index, "Appearance", appearances[state.choice]);
     // End example
     // Example: combobox
     } else if (id == "combobox") {
@@ -304,16 +313,23 @@ void Showcase::drawDemo(int index, Rect stage) {
     // End example
     // Example: toolbar
     } else if (id == "toolbar") {
-        const float w = std::min(615.f, stage.w - 38);
-        const auto bar = center(w, 40);
-        segments({bar.x, bar.y, 76, 40}, index, Action::Segment, state.selection, {"‹", "›"});
-        if (w > 385) {
-            paint.text("Library", bar.x + 88, bar.cy() - 2, 14, p.foreground, Semibold);
-            paint.text("24 albums", bar.x + 88, bar.cy() + 13, 11, p.muted);
-        }
-        segments({bar.right() - 250, bar.y, 88, 40}, index, Action::Segment, state.selection, {"Grid", "List"});
-        button({bar.right() - 154, bar.y, 35, 40}, "+", Action::Press, index, 3);
-        input({bar.right() - 112, bar.y, 112, 40}, "Search", state.fields[0], index, 0, true);
+        // As toolbar.tsx: groups of the field's glass 8px apart, its title and subtitle, a
+        // spacer, and a 150px search field, all 36 tall and as wide as they are, centred.
+        const float titleWidth = std::max(paint.measure("Library", 15, Bold), paint.measure("24 albums", 11)) + 8;
+        const float total = 84 + 8 + titleWidth + 8 + 8 + 84 + 8 + 84 + 8 + 150;
+        float x = cx - total / 2;
+        const float y = cy - 18;
+        toolbarGroup({x, y, 84, 36}, index, 20, {"M11 4 6 9l5 5", "m7 4 5 5-5 5"}, -1, 21);
+        x += 92;
+        paint.text("Library", x + 4, cssBaseline(y + 2.4f, 15, 18), 15, p.text, Bold);
+        paint.text("24 albums", x + 4, cssBaseline(y + 20.4f, 11, 13.2f), 11, p.quiet);
+        x += titleWidth + 16;
+        toolbarGroup({x, y, 84, 36}, index, 22, {"M3.5 3.5h4v4h-4zM10.5 3.5h4v4h-4zM3.5 10.5h4v4h-4zM10.5 10.5h4v4h-4z",
+                                                 "M6.5 5h8M6.5 9h8M6.5 13h8M3.5 5h.01M3.5 9h.01M3.5 13h.01"}, 22 + state.selection);
+        x += 92;
+        toolbarGroup({x, y, 84, 36}, index, 24, {"M9 11V2.5M6 5l3-3 3 3M4.5 8.5v6h9v-6", "M9 3.5v11M3.5 9h11"});
+        x += 92;
+        input({x, y, 150, 36}, "Search", state.fields[0], index, 0, true);
     // End example
     // Example: scroll-area
     } else if (id == "scroll-area") {
@@ -334,8 +350,12 @@ void Showcase::drawDemo(int index, Rect stage) {
         button({window.right() - 48, window.y + 9, 32, 32}, "+", Action::Press, index);
         hit(Action::Scroll, index, 0, window, "Notes");
     // End example
-    // Example: sidebar, sidebar-icon, sidebar-rows, sidebar-scroll, window
-    } else if (id.starts_with("sidebar") || id == "window") {
+    // Example: window
+    } else if (id == "window") {
+        windowDemo(state, index, stage);
+    // End example
+    // Example: sidebar, sidebar-icon, sidebar-rows, sidebar-scroll
+    } else if (id.starts_with("sidebar")) {
         const bool collapsed = (state.panel % 2 == 1);
         const bool messages = id == "sidebar-rows", controls = id == "window";
         const float side = collapsed ? (id == "sidebar-icon" ? 48.f : 0.f) : std::min(222.f, stage.w * .42f);
@@ -384,6 +404,118 @@ void Showcase::drawDemo(int index, Rect stage) {
         }
     }
     // End example
+}
+
+// A sidebar's groups as SidebarGroup lays them out: a 24px label (11px, 600) 8px in, rows 30 tall
+// 2 apart, 14 between groups, each an 18-unit icon (1.6 wide, in the fill colour) 8px in and its
+// 13px label at 34; the chosen row on --lg-sidebar-selection, one under a mouse on --lg-highlight.
+float Showcase::sidebarRows(Rect column, float y, int demo, int first, int chosen, const std::vector<SideGroup>& groups,
+                            bool labels) {
+    const auto p = palette(inStage);
+    int item = first;
+    for (size_t g = 0; g < groups.size(); ++g) {
+        if (g) y += 14;
+        if (labels && !groups[g].title.empty()) {
+            paint.text(groups[g].title, column.x + 8, cssBaseline(y + (24 - 13.75f) / 2, 11, 13.75f), 11, p.quiet, Bold);
+            y += 24;
+        }
+        for (size_t i = 0; i < groups[g].rows.size(); ++i, ++item) {
+            if (i) y += 2;
+            const Rect row{column.x, y, column.w, 30};
+            if (item - first == chosen) paint.fill(row, 8, p.selected);
+            else if (!touching && row.contains(hoverX, hoverY)) paint.fill(row, 8, p.highlight);
+            paint.path(groups[g].rows[i].icon, {row.x + 8, row.y + 6, 18, 18}, 18, 1.6f, p.fill);
+            if (labels) paint.text(groups[g].rows[i].label, row.x + 34, cssBaseline(row.y + 6.875f, 13, 16.25f), 13, p.text, Medium);
+            hit(Action::Segment, demo, item, row, groups[g].rows[i].label);
+            y += 30;
+        }
+    }
+    return y;
+}
+
+// window.tsx: a Sidebar beside a toolbar and a card of glass holding one of every control, laid
+// out as the browser lays it out; on a phone the sidebar is away and the card wraps its rows.
+void Showcase::windowDemo(Demo& state, int index, Rect stage) {
+    const auto p = palette(inStage);
+    const bool phone = paint.bounds().w < 768;
+    const float outerWidth = phone ? std::min(422.f, std::max(374.f, stage.w - 48)) : std::min(680.f, stage.w - 48);
+    const Rect outer{phone && outerWidth > stage.w - 48 ? stage.x + 24 : stage.cx() - outerWidth / 2, stage.cy() - 240, outerWidth, 480};
+    float x = outer.x;
+    if (!phone) {
+        const Rect panel{outer.x + 68, outer.y + 8, 180, 464};
+        paint.glass(panel, 16, inStage ? rgb(0x131313, .62f) : rgb(0xe3e2e1, .6f), 16, 12, 1, .5f, 1, .42f);
+        const std::vector<SideGroup> groups{
+            {"Library", {{"Controls", "M3 6h6M13 6h2M3 12h2M9 12h6M11 4v4M7 10v4"}, {"Sheet", "M3 4.5h12v9H3zM3 10.5h12"},
+                         {"Dialog", "M3 4h12v8H8l-3 2.5V12H3zM9 6.5v2.5M9 10.2v.1"}}},
+            {"Favourites", {{"Recents", "M9 3a6 6 0 1 0 0 12A6 6 0 0 0 9 3zM9 6v3l2 1.5"},
+                            {"Trash", "M4 5.5h10M7 5.5V4h4v1.5M5.5 5.5l.5 9h6l.5-9"}}}};
+        sidebarRows({panel.x + 10, panel.y, 160, panel.h}, panel.y + 10, index, 40, state.page, groups, true);
+        x = outer.x + 260;
+    }
+    const float width = outer.right() - x;
+    // The toolbar: back and forward, a spacer, the views, Add alone on its glass, and a 130px search field.
+    const float top = outer.y;
+    toolbarGroup({x, top, 84, 36}, index, 20, {"M11 4 6 9l5 5", "m7 4 5 5-5 5"}, -1, 21);
+    input({outer.right() - 130, top, 130, 36}, "Search", state.fields[0], index, 0, true);
+    toolbarGroup({outer.right() - 182, top, 44, 36}, index, 24, {"M9 3.5v11M3.5 9h11"});
+    toolbarGroup({outer.right() - 274, top, 84, 36}, index, 22, {"M3.5 3.5h4v4h-4zM10.5 3.5h4v4h-4zM3.5 10.5h4v4h-4zM10.5 10.5h4v4h-4z",
+                                                                  "M6.5 5h8M6.5 9h8M6.5 13h8M3.5 5h.01M3.5 9h.01M3.5 13h.01"},
+                 22 + int(state.values[5]));
+
+    // The card: 20px in, its rows 16px apart; a row's items 12px apart, wrapped as flex-wrap wraps.
+    const float inner = width - 40;
+    const float switchWidth = paint.measure("Switch", 14) + 12 + 62.1f;
+    const float checkboxWidth = 28 + paint.measure("Checkbox", 14);
+    const auto countLabel = "Count " + std::to_string(state.count);
+    const float countWidth = paint.measure(countLabel, 14) + 8 + 88;
+    const bool firstWraps = switchWidth + 12 + checkboxWidth + 12 + countWidth > inner;
+    const float firstHeight = firstWraps ? 26 + 12 + 32 : 32;
+    float widest = 0;
+    for (const auto choice : appearances) widest = std::max(widest, paint.measure(choice, 14));
+    const float selectWidth = 16 + widest + 36;
+    const bool thirdWraps = selectWidth + 12 + 252 > inner;
+    const float thirdHeight = thirdWraps ? 40 + 12 + 32 : 40;
+    const float cardHeight = 20 + firstHeight + 16 + 23.1f + 16 + thirdHeight + 16 + 40 + 16 + 6 + 16 + 40 + 20;
+    const Rect card{x, top + 52, width, cardHeight};
+    paint.glass(card, 24, p.glass, 14, 12, 1.1f, 1, 1, .42f);
+    const float left = card.x + 20;
+    float y = card.y + 20;
+    {
+        const float line = firstWraps ? 26 : 32;
+        paint.text("Switch", left, cssBaseline(y + (line - 23.1f) / 2, 14, 23.1f), 14, p.text);
+        switchControl({left + paint.measure("Switch", 14) + 12, y + (line - 26) / 2, 62.1f, 26}, index, 0, "Switch", state.check[0]);
+        check({left + switchWidth + 12, y + (line - 23.1f) / 2, checkboxWidth, 23.1f}, index, 1, "Checkbox", state.check[1]);
+        float countX = left + switchWidth + 12 + checkboxWidth + 12, countY = y;
+        if (firstWraps) { countX = left; countY = y + 26 + 12; }
+        paint.text(countLabel, countX, cssBaseline(countY + (32 - 23.1f) / 2, 14, 23.1f), 14, p.text);
+        stepper({countX + paint.measure(countLabel, 14) + 8, countY, 88, 32}, index, state.count, 0, 9);
+        y += firstHeight + 16;
+    }
+    {
+        const std::array<std::string_view, 3> radios{"One", "Two", "Three"};
+        float radioX = left;
+        for (int i = 0; i < 3; ++i) {
+            const float itemWidth = 28 + paint.measure(radios[i], 14);
+            check({radioX, y, itemWidth, 23.1f}, index, 30 + i, radios[i], state.radio == i, true);
+            radioX += itemWidth + 16;
+        }
+        y += 23.1f + 16;
+    }
+    {
+        fieldChevron({left, y, selectWidth, 40}, index, "Pop-up", appearances[state.choice]);
+        if (thirdWraps) segments({left, y + 52, 252, 32}, index, Action::Segment, state.selection, {"Day", "Week", "Month"});
+        else segments({left + selectWidth + 12, y + 4, 252, 32}, index, Action::Segment, state.selection, {"Day", "Week", "Month"});
+        y += thirdHeight + 16;
+    }
+    slider({left, y, inner, 40}, index, 0, "Volume", 0, 100, 1);
+    y += 40 + 16;
+    progress({left, y, inner, 6}, .4f);
+    y += 6 + 16;
+    const float sheetWidth = paint.measure("Show Sheet", 14) + 32, alertWidth = paint.measure("Show Alert", 14) + 32;
+    button({left, y, sheetWidth, 40}, "Show Sheet", Action::Open, index, 1);
+    button({left + sheetWidth + 12, y, alertWidth, 40}, "Show Alert", Action::Open, index, 2);
+    button({left + sheetWidth + alertWidth + 24, y, paint.measure("Prominent", 14) + 32, 40}, "Prominent", Action::Press, index, 3,
+           Variant::Filled);
 }
 
 void Showcase::popup() {

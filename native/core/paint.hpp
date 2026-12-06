@@ -63,6 +63,9 @@ public:
     void outside(Rect rect, float radius, Color background);
     void shadow(Rect rect, float radius, float blur, Color color);
     void line(float x1, float y1, float x2, float y2, float thickness, Color color);
+    // An SVG path's `d`, in a square viewBox of `units` drawn over `box`: stroked `width` units
+    // wide with round caps and joins, or filled (nonzero). Each pixel is covered once.
+    void path(std::string_view d, Rect box, float units, float width, Color color, bool fill = false);
     void wallpaper(int scene, Rect area, float radius = 0);
     bool symbol(std::string_view name, Rect rect, Color color);
     void wordmark(bool dark, Rect rect);

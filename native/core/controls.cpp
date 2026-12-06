@@ -293,20 +293,73 @@ void Showcase::segments(Rect box, int demo, Action action, int selected, const s
     }
 }
 
-void Showcase::check(Rect row, int demo, int item, std::string_view label, bool checked, bool radio, bool mixed) {
+// .lg-checkbox and .lg-radio input: 20px, corners 6 (a circle for a radio), of the rail with a
+// hairline in and out, or the fill once on, with a white tick (m5.5 10.5 3 3 6-7, 2.2 wide), dash
+// or 3.5px dot; pressed, 92% of its size (scale 120 ms ease). The label 8px after it.
+void Showcase::check(Rect row, int demo, int item, std::string_view label, bool checked, bool radio, bool mixed, float size) {
     const auto p = palette(inStage);
-    const Rect mark{row.x, row.cy() - 7.5f, 15, 15};
-    const float radius = radio ? 8.f : 4.f;
-    paint.fill(mark, radius, checked || mixed ? p.fill : p.track);
-    paint.outline(mark, radius, .6f, p.edge);
-    if (radio && checked) paint.fill(mark.inset(4.6f, 4.6f), 4, rgb(0xffffff));
-    else if (mixed) paint.line(mark.x + 4, mark.cy(), mark.right() - 4, mark.cy(), 1.5f, rgb(0xffffff));
-    else if (checked) {
-        paint.line(mark.x + 4, mark.cy(), mark.x + 6.5f, mark.y + 10.8f, 1.55f, rgb(0xffffff));
-        paint.line(mark.x + 6.5f, mark.y + 10.8f, mark.right() - 3.2f, mark.y + 4.7f, 1.55f, rgb(0xffffff));
+    const long long key = (static_cast<long long>(demo + 7) << 36) ^ (static_cast<long long>(radio) << 34) ^ unsigned(item);
+    auto& pressing = transitions[key];
+    pressing.to(isHeld(radio ? Action::Segment : Action::Toggle, demo, item) ? 1 : 0, now, .12, ease);
+    moving |= pressing.step(now);
+    const float scale = 1 - .08f * float(pressing.value);
+    const Rect mark = Rect{row.x, row.cy() - 10, 20, 20}.scaled(scale, scale);
+    const float radius = radio ? 10 * scale : 6 * scale;
+    if (checked || mixed) paint.fill(mark, radius, p.fill);
+    else {
+        paint.fill(mark, radius, inStage ? rgb(0xffffff, .1f) : rgb(0, .1f));
+        paint.outline(mark.inset(.25f, .25f), radius, .5f, p.edge);
+        paint.outline(mark.inset(-.25f, -.25f), radius, .5f, p.fieldEdge);
     }
-    paint.text(label, row.x + 23, row.cy() + 4.3f, 13, p.foreground);
-    hit(radio ? Action::Segment : Action::Toggle, demo, item, row, label);
+    const auto white = rgb(0xffffff);
+    if (radio && checked) paint.fill({mark.cx() - 3.75f * scale, mark.cy() - 3.75f * scale, 7.5f * scale, 7.5f * scale}, 3.75f * scale, white);
+    else if (mixed) paint.path("M5.5 10h9", mark, 20, 2.2f, white);
+    else if (checked) paint.path("m5.5 10.5 3 3 6-7", mark, 20, 2.2f, white);
+    const float lineHeight = size * 1.65f;
+    paint.text(label, row.x + 28, cssBaseline(row.cy() - lineHeight / 2, size, lineHeight), size, p.text);
+    hit(radio ? Action::Segment : Action::Toggle, demo, item, {row.x, row.y, 28 + paint.measure(label, size), row.h}, label);
+}
+
+Rect Showcase::pressedBox(Rect box, int demo, Action action, int first, int last) const {
+    if (demo < 0) return box;
+    const auto& motion = demos[demo];
+    if (motion.pressedAction != action || motion.pressedItem < first || motion.pressedItem > last) return box;
+    Rect draw = box.scaled(float(motion.press[0].value), float(motion.press[1].value));
+    draw.x += float(motion.press[2].value);
+    draw.y += float(motion.press[3].value);
+    return draw;
+}
+
+// .lg-toolbar-group: a capsule of the field's glass, 4px round 36x28 buttons 4px apart, each an
+// 18-unit icon stroked 1.6 (round); one that's on (aria-pressed) or pressed takes --lg-selection,
+// one under a mouse --lg-hover over it, one disabled 35% opacity. The group takes the press whole.
+void Showcase::toolbarGroup(Rect group, int demo, int first, const std::vector<std::string_view>& icons,
+                            int onItem, int disabledItem) {
+    const auto p = palette(inStage);
+    const int last = first + static_cast<int>(icons.size()) - 1;
+    const Rect draw = pressedBox(group, demo, Action::Press, first, last);
+    paint.glass(draw, draw.h / 2, p.field, 3, 6, 1, .5f, 1, inStage ? .27f : .5f, 1.95f, 1, 0, 2, 1, RimLight::Along);
+    paint.outline(draw.inset(-.5f, -.5f), draw.h / 2 + .5f, .5f, p.fieldEdge);
+    const float k = draw.w / group.w;
+    for (int i = 0; i < static_cast<int>(icons.size()); ++i) {
+        const int item = first + i;
+        // A button alone on its glass is the glass, edge to edge.
+        const bool alone = icons.size() == 1;
+        const Rect at = alone ? group : Rect{group.x + 4 + 40 * i, group.y + 4, 36, 28};
+        const Rect shown{draw.x + (at.x - group.x) * k, draw.y + (at.y - group.y) * draw.h / group.h, at.w * k, at.h * draw.h / group.h};
+        const bool disabled = item == disabledItem;
+        const bool held = !disabled && isHeld(Action::Press, demo, item);
+        const float round = shown.h / 2;
+        if (item == onItem || held) paint.fill(shown, round, p.selection);
+        if (!disabled && !touching && at.contains(hoverX, hoverY)) paint.fill(shown, round, inStage ? rgb(0xffffff, .1f) : rgb(0, .05f));
+        const auto ink = p.text.alpha(p.text.a * (disabled ? .35f : 1));
+        paint.path(icons[i], {shown.cx() - 9 * k, shown.cy() - 9 * k, 18 * k, 18 * k}, 18, 1.6f, ink);
+        if (!disabled) {
+            Hit button{at, Action::Press, demo, item, std::string(icons[i])};
+            button.pressArea = group;
+            add(std::move(button));
+        }
+    }
 }
 
 // .lg-stepper: one capsule of glass, two halves (the control's height + 12 wide) with a 1x16
@@ -314,13 +367,7 @@ void Showcase::check(Rect row, int demo, int item, std::string_view label, bool 
 // further only marked off. The whole capsule takes the press (usePress on the group).
 void Showcase::stepper(Rect r, int demo, int value, int least, int most) {
     const auto p = palette(inStage);
-    Rect draw = r;
-    const auto& motion = demos[demo];
-    if (motion.pressedAction == Action::Step) {
-        draw = r.scaled(float(motion.press[0].value), float(motion.press[1].value));
-        draw.x += float(motion.press[2].value);
-        draw.y += float(motion.press[3].value);
-    }
+    const Rect draw = pressedBox(r, demo, Action::Step, -1, 1);
     paint.glass(draw, draw.h / 2, p.glass, 3, 6, 1.15f, .6f, 1, inStage ? .24f : .44f);
     paint.outline(draw, draw.h / 2, .6f, p.edge);
     const float half = draw.w / 2;
@@ -340,7 +387,9 @@ void Showcase::stepper(Rect r, int demo, int value, int least, int most) {
         // 16px glyph: x 3.5 to 12.5 at 8, and for plus y 3.5 to 12.5 at 8.
         paint.line(x + 3.5f, cy, x + 12.5f, cy, 1.8f, ink);
         if (side) paint.line(x + 8, cy - 4.5f, x + 8, cy + 4.5f, 1.8f, ink);
-        hit(Action::Step, demo, direction, {r.x + r.w / 2 * side, r.y, r.w / 2, r.h}, side ? "Increase" : "Decrease");
+        Hit half{{r.x + r.w / 2 * side, r.y, r.w / 2, r.h}, Action::Step, demo, direction, side ? "Increase" : "Decrease"};
+        half.pressArea = r;
+        add(std::move(half));
     }
 }
 
@@ -386,12 +435,17 @@ void Showcase::progress(Rect r, float value) {
     }
 }
 
+// .lg-select: a pop-up button of the field's glass, its value 16px in (14px), and up and down
+// chevrons (m5 6.5 3-3 3 3M5 9.5l3 3 3-3, 1.8 wide) 12px from its end in --lg-muted.
 void Showcase::fieldChevron(Rect r, int demo, std::string_view label, std::string_view value) {
     const auto p = palette(inStage);
-    paint.glass(r, r.h / 2, p.glass);
-    paint.outline(r, r.h / 2, .7f, p.edge);
-    paint.text(value, r.x + 14, r.cy() + 4.4f, 13, p.foreground);
-    icon("↓", {r.right() - 26, r.cy() - 8, 16, 16}, p.foreground);
+    const bool over = !touching && r.contains(hoverX, hoverY);
+    const auto active = inStage ? rgb(0x969696, .4f) : rgb(0xececf0, .8f);
+    const auto color = fade((static_cast<long long>(demo + 3) << 44) ^ 0x5e1ec7, over ? active : p.field, false);
+    paint.glass(r, r.h / 2, color, 3, 6, 1, .5f, 1, inStage ? .27f : .5f, 1.95f, 1, 0, 2, 1, RimLight::Along);
+    paint.outline(r.inset(-.5f, -.5f), r.h / 2 + .5f, .5f, p.fieldEdge);
+    paint.text(value, r.x + 16, r.cy() + 14 * .34f, 14, p.text);
+    paint.path("m5 6.5 3-3 3 3M5 9.5l3 3 3-3", {r.right() - 28, r.cy() - 8, 16, 16}, 16, 1.8f, p.quiet);
     hit(Action::Choose, demo, 0, r, label);
 }
 

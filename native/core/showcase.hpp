@@ -30,6 +30,8 @@ struct Hit {
     std::string label;
     float lower = 0, upper = 1, step = .01f;
     int segmentCount = 0;
+    // What a press grows and pulls, where that's more than the hit: a toolbar's group, a stepper.
+    Rect pressArea{};
     bool same(const Hit& other) const {
         return action == other.action && demo == other.demo && item == other.item;
     }
@@ -45,6 +47,8 @@ struct Demo {
     bool pressedByTouch = false;
     bool check[3] = {false, false, false};
     int selection = 0;
+    // A pop-up button's choice, and the window example's radio and sidebar page.
+    int choice = 0, radio = 1, page = 0;
     int count = 3;
     int panel = 0;
     float lensX = 0;
@@ -102,8 +106,13 @@ private:
     void switchControl(Rect r, int demo, int item, std::string_view label, bool checked);
     void slider(Rect r, int demo, int item, std::string_view label, float min, float max, float step);
     void segments(Rect r, int demo, Action action, int selected, const std::vector<std::string_view>& choices, bool icons = false);
-    void check(Rect r, int demo, int item, std::string_view label, bool checked, bool radio = false, bool mixed = false);
+    void check(Rect r, int demo, int item, std::string_view label, bool checked, bool radio = false, bool mixed = false,
+               float size = 14);
     void stepper(Rect r, int demo, int value, int least, int most);
+    // `box` as a press on one of items [first, last] of `action` has grown and pulled it.
+    Rect pressedBox(Rect box, int demo, Action action, int first, int last) const;
+    void toolbarGroup(Rect group, int demo, int first, const std::vector<std::string_view>& icons,
+                      int pressedItem = -1, int disabledItem = -1);
     void spinner(Rect r, std::optional<Color> color = std::nullopt, float opacity = 1);
     void progress(Rect r, float value);
     void fieldChevron(Rect r, int demo, std::string_view label, std::string_view value);
@@ -128,6 +137,10 @@ private:
     void navigation(float progress, bool mobile);
     void toolbar(float column, float width, float scroll);
     void drawDemo(int index, Rect stage);
+    struct SideRow { std::string_view label, icon; };
+    struct SideGroup { std::string_view title; std::vector<SideRow> rows; };
+    float sidebarRows(Rect column, float y, int demo, int first, int chosen, const std::vector<SideGroup>& groups, bool labels);
+    void windowDemo(Demo& state, int index, Rect stage);
     void popup();
     void listPopup(Demo& demo, float openness);
     void modal(Demo& demo, float openness);
@@ -175,6 +188,8 @@ private:
     std::unordered_map<long long, Tween> copyShown;
     // The search field's "/" key, gone (opacity .15s) while the field has the caret.
     Tween searchKey{1};
+    // CSS transitions of single numbers, by whatever key their control gives them.
+    std::unordered_map<long long, Tween> transitions;
     // A button's background on its way to what the pointer makes it (background-color 200ms
     // ease; at once when pressed), by demo, action and item.
     struct Fade {

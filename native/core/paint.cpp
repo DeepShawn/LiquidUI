@@ -1,4 +1,9 @@
 #include "paint.hpp"
+
+#include <cctype>
+#include <cstdlib>
+#include <string>
+#include <vector>
 #include "assets.hpp"
 
 #define STBI_ONLY_PNG
@@ -426,6 +431,181 @@ void Paint::wordmark(bool dark, Rect rect) {
     static const Picture art[]{Picture(wordmarks[0], 4), Picture(wordmarks[1], 4)};
     const auto& picture = art[dark ? 1 : 0];
     sprite(picture.pixels, picture.width, {0, 0, float(picture.width), float(picture.height)}, rect, {}, false);
+}
+
+namespace {
+
+using Polyline = std::vector<std::pair<float, float>>;
+
+// The path flattened into polylines, in its own units.
+std::vector<Polyline> flatten(std::string_view d) {
+    std::vector<Polyline> lines;
+    size_t at = 0;
+    char command = 0;
+    float x = 0, y = 0, startX = 0, startY = 0, controlX = 0, controlY = 0;
+    const auto skip = [&] { while (at < d.size() && (d[at] == ' ' || d[at] == ',' || d[at] == '\n' || d[at] == '\t')) ++at; };
+    const auto number = [&]() -> float {
+        skip();
+        size_t end = at;
+        if (end < d.size() && (d[end] == '-' || d[end] == '+')) ++end;
+        bool dot = false, exponent = false;
+        while (end < d.size()) {
+            const char c = d[end];
+            if (c >= '0' && c <= '9') ++end;
+            else if (c == '.' && !dot && !exponent) { dot = true; ++end; }
+            else if ((c == 'e' || c == 'E') && !exponent) { exponent = true; ++end; if (end < d.size() && (d[end] == '-' || d[end] == '+')) ++end; }
+            else break;
+        }
+        const float value = std::strtof(std::string(d.substr(at, end - at)).c_str(), nullptr);
+        at = end;
+        return value;
+    };
+    const auto flag = [&]() -> bool { skip(); return d[at++] == '1'; };
+    const auto to = [&](float nx, float ny) {
+        if (lines.empty()) lines.push_back({{x, y}});
+        lines.back().emplace_back(nx, ny);
+        x = nx; y = ny;
+    };
+    const auto cubic = [&](float x1, float y1, float x2, float y2, float x3, float y3) {
+        const float x0 = x, y0 = y;
+        for (int i = 1; i <= 16; ++i) {
+            const float t = i / 16.f, u = 1 - t;
+            to(u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3,
+               u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3);
+        }
+        controlX = x2; controlY = y2;
+    };
+    while (true) {
+        skip();
+        if (at >= d.size()) break;
+        const char c = d[at];
+        if (std::isalpha(static_cast<unsigned char>(c)) && c != 'e' && c != 'E') { command = c; ++at; }
+        else if (!command) break;
+        const bool relative = std::islower(static_cast<unsigned char>(command));
+        const float bx = relative ? x : 0, by = relative ? y : 0;
+        switch (std::tolower(static_cast<unsigned char>(command))) {
+            case 'm': {
+                const float nx = bx + number(), ny = by + number();
+                lines.push_back({{nx, ny}});
+                x = startX = nx; y = startY = ny;
+                command = relative ? 'l' : 'L';
+                break;
+            }
+            case 'l': { const float nx = bx + number(); const float ny = by + number(); to(nx, ny); break; }
+            case 'h': to(bx + number(), y); break;
+            case 'v': to(x, by + number()); break;
+            case 'z':
+                to(startX, startY);
+                lines.push_back({{startX, startY}});
+                command = 0;
+                break;
+            case 'c': {
+                const float x1 = bx + number(), y1 = by + number(), x2 = bx + number(), y2 = by + number();
+                const float x3 = bx + number(), y3 = by + number();
+                cubic(x1, y1, x2, y2, x3, y3);
+                break;
+            }
+            case 's': {
+                const float x1 = 2 * x - controlX, y1 = 2 * y - controlY;
+                const float x2 = bx + number(), y2 = by + number(), x3 = bx + number(), y3 = by + number();
+                cubic(x1, y1, x2, y2, x3, y3);
+                break;
+            }
+            case 'q': {
+                const float qx = bx + number(), qy = by + number(), x3 = bx + number(), y3 = by + number();
+                cubic(x + 2.f / 3 * (qx - x), y + 2.f / 3 * (qy - y), x3 + 2.f / 3 * (qx - x3), y3 + 2.f / 3 * (qy - y3), x3, y3);
+                break;
+            }
+            case 'a': {
+                float rx = std::abs(number()), ry = std::abs(number());
+                const float rotation = number() * 3.14159265f / 180;
+                const bool large = flag(), sweep = flag();
+                const float x2 = bx + number(), y2 = by + number();
+                if (rx == 0 || ry == 0) { to(x2, y2); break; }
+                // Endpoint to centre, as SVG's implementation notes have it.
+                const float cosine = std::cos(rotation), sine = std::sin(rotation);
+                const float dx = (x - x2) / 2, dy = (y - y2) / 2;
+                const float px = cosine * dx + sine * dy, py = -sine * dx + cosine * dy;
+                const float lambda = px * px / (rx * rx) + py * py / (ry * ry);
+                if (lambda > 1) { rx *= std::sqrt(lambda); ry *= std::sqrt(lambda); }
+                const float numerator = rx * rx * ry * ry - rx * rx * py * py - ry * ry * px * px;
+                const float denominator = rx * rx * py * py + ry * ry * px * px;
+                float factor = std::sqrt(std::max(0.f, numerator / denominator));
+                if (large == sweep) factor = -factor;
+                const float cx1 = factor * rx * py / ry, cy1 = -factor * ry * px / rx;
+                const float cx = cosine * cx1 - sine * cy1 + (x + x2) / 2, cy = sine * cx1 + cosine * cy1 + (y + y2) / 2;
+                const auto angle = [](float ux, float uy, float vx, float vy) {
+                    return std::atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+                };
+                const float start = angle(1, 0, (px - cx1) / rx, (py - cy1) / ry);
+                float delta = angle((px - cx1) / rx, (py - cy1) / ry, (-px - cx1) / rx, (-py - cy1) / ry);
+                if (!sweep && delta > 0) delta -= 2 * 3.14159265f;
+                if (sweep && delta < 0) delta += 2 * 3.14159265f;
+                const int steps = std::max(4, static_cast<int>(std::abs(delta) / .12f));
+                for (int i = 1; i <= steps; ++i) {
+                    const float t = start + delta * i / steps;
+                    const float ex = rx * std::cos(t), ey = ry * std::sin(t);
+                    to(i == steps ? x2 : cx + cosine * ex - sine * ey, i == steps ? y2 : cy + sine * ex + cosine * ey);
+                }
+                break;
+            }
+            default: return lines;
+        }
+        if (std::tolower(static_cast<unsigned char>(command)) != 'c' && std::tolower(static_cast<unsigned char>(command)) != 's') {
+            controlX = x; controlY = y;
+        }
+    }
+    return lines;
+}
+
+}
+
+void Paint::path(std::string_view d, Rect box, float units, float width, Color color, bool fill) {
+    const float k = box.w / units;
+    auto lines = flatten(d);
+    for (auto& line : lines) for (auto& [px, py] : line) { px = box.x + px * k; py = box.y + py * k; }
+    const float radius = width * k / 2;
+    const auto area = pixelRect(box.inset(-radius - 1, -radius - 1), limit, scale, this->width, height);
+    for (int py = area.top; py < area.bottom; ++py) {
+        for (int px = area.left; px < area.right; ++px) {
+            const float x = (px + .5f) / scale, y = (py + .5f) / scale;
+            float coverage = 0;
+            if (fill) {
+                // Nonzero winding, 4x4 samples a pixel.
+                int inside = 0;
+                for (int sy = 0; sy < 4; ++sy) for (int sx = 0; sx < 4; ++sx) {
+                    const float qx = (px + (sx + .5f) / 4) / scale, qy = (py + (sy + .5f) / 4) / scale;
+                    int winding = 0;
+                    for (const auto& line : lines) {
+                        for (size_t i = 0; i + 1 <= line.size(); ++i) {
+                            const auto& a = line[i];
+                            const auto& b = line[(i + 1) % line.size()];
+                            if ((a.second <= qy) != (b.second <= qy)) {
+                                const float cross = a.first + (qy - a.second) / (b.second - a.second) * (b.first - a.first);
+                                if (cross > qx) winding += b.second > a.second ? 1 : -1;
+                            }
+                        }
+                    }
+                    inside += winding != 0;
+                }
+                coverage = inside / 16.f;
+            } else {
+                float nearest = 1e9f;
+                for (const auto& line : lines) {
+                    if (line.size() == 1) nearest = std::min(nearest, std::hypot(x - line[0].first, y - line[0].second));
+                    for (size_t i = 0; i + 1 < line.size(); ++i) {
+                        const float ax = line[i].first, ay = line[i].second;
+                        const float dx = line[i + 1].first - ax, dy = line[i + 1].second - ay;
+                        const float length = dx * dx + dy * dy;
+                        const float t = length == 0 ? 0 : unit(((x - ax) * dx + (y - ay) * dy) / length);
+                        nearest = std::min(nearest, std::hypot(x - ax - t * dx, y - ay - t * dy));
+                    }
+                }
+                coverage = unit(.5f + (radius - nearest) * scale);
+            }
+            if (coverage > 0) blend(px, py, color, coverage);
+        }
+    }
 }
 
 void Paint::line(float x1, float y1, float x2, float y2, float thickness, Color color) {
