@@ -233,9 +233,50 @@ void Showcase::drawDemo(int index, Rect stage) {
     // End example
     // Example: context-menu
     } else if (id == "context-menu") {
-        auto area = center(std::min(248.f, wideControl), 116);
-        paint.glass(area, 24, p.clear, 1.5f);
-        paint.center("Right-click here", area, 15, p.foreground, Medium);
+        // .context-area: 420 by 220, a dashed line of 55% of the text round it (corners 20; dashes
+        // 3 long and 2 apart, as Chromium draws a 1px dashed border), and its words in the middle,
+        // 14px 500 with a shadow (0 1px 8px, 35% black).
+        const auto area = center(std::min(420.f, stage.w - 48), 220);
+        const auto dash = p.foreground.alpha(p.foreground.a * .55f);
+        const Rect line = area.inset(.5f, .5f);
+        const float r = 19.5f, straightW = line.w - 2 * r, straightH = line.h - 2 * r, arc = 3.14159265f * r / 2;
+        const float perimeter = 2 * (straightW + straightH) + 4 * arc;
+        // A point on the line at a length round it, clockwise from the top's start.
+        const auto along = [&](float at) -> std::pair<float, float> {
+            const std::array<float, 8> lengths{straightW, arc, straightH, arc, straightW, arc, straightH, arc};
+            const std::array<std::array<float, 2>, 4> corners{{{line.right() - r, line.y + r}, {line.right() - r, line.bottom() - r},
+                                                              {line.x + r, line.bottom() - r}, {line.x + r, line.y + r}}};
+            for (int part = 0; part < 8; ++part) {
+                if (at > lengths[part] && part < 7) { at -= lengths[part]; continue; }
+                const int side = part / 2;
+                if (part % 2 == 0) {
+                    switch (side) {
+                    case 0: return {line.x + r + at, line.y};
+                    case 1: return {line.right(), line.y + r + at};
+                    case 2: return {line.right() - r - at, line.bottom()};
+                    default: return {line.x, line.bottom() - r - at};
+                    }
+                }
+                const float angle = -1.5707963f + side * 1.5707963f + at / r;
+                return {corners[side][0] + r * std::cos(angle), corners[side][1] + r * std::sin(angle)};
+            }
+            return {line.x + r, line.y};
+        };
+        // Each a path of its own, so no pixel of it is covered twice; round caps add half a pixel
+        // at each end of its 2.
+        for (float at = .5f; at < perimeter; at += 5) {
+            const auto [ox, oy] = along(at);
+            const Rect box{std::floor(ox) - 4, std::floor(oy) - 4, 8, 8};
+            std::string d;
+            for (float step = at; step <= at + 2.01f; step += .5f) {
+                const auto [x, y] = along(std::min(step, perimeter));
+                d += (d.empty() ? "M" : "L") + std::to_string(x - box.x) + " " + std::to_string(y - box.y);
+            }
+            paint.path(d, box, 8, 1, dash);
+        }
+        const float wide = paint.measure("Right-click here", 14, Medium);
+        paint.shadow({cx - wide / 2, cy - 7 + 1, wide, 14}, 7, 7, rgb(0, .12f));
+        paint.text("Right-click here", cx - wide / 2, cssBaseline(cy - 11.55f, 14, 23.1f), 14, p.foreground, Medium);
         hit(Action::Context, index, 0, area, "Photo");
     // End example
     // Example: progress
