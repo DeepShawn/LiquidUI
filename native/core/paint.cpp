@@ -142,6 +142,42 @@ const Picture& picture(int scene) {
     return pictures[scene];
 }
 
+// A wallpaper at half its size `level` times over, each pixel the mean of four of the one above,
+// for drawing it smaller than it is as Chromium does, from the mipmap nearest above that size.
+struct Level {
+    int width = 0, height = 0;
+    const unsigned char* pixels = nullptr;
+};
+
+Level level(int scene, int depth) {
+    const auto& full = picture(scene);
+    if (depth <= 0) return {full.width, full.height, full.pixels};
+    static std::array<std::vector<std::vector<unsigned char>>, 4> made;
+    static std::array<std::vector<std::pair<int, int>>, 4> sizes;
+    auto& levels = made[scene];
+    auto& measures = sizes[scene];
+    while (static_cast<int>(levels.size()) < depth) {
+        const Level above = levels.empty() ? Level{full.width, full.height, full.pixels}
+                                           : Level{measures.back().first, measures.back().second, levels.back().data()};
+        const int w = std::max(1, above.width / 2), h = std::max(1, above.height / 2);
+        std::vector<unsigned char> pixels(static_cast<size_t>(w) * h * 3);
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                for (int c = 0; c < 3; ++c) {
+                    const auto at = [&](int dx, int dy) {
+                        const int sx = std::min(2 * x + dx, above.width - 1), sy = std::min(2 * y + dy, above.height - 1);
+                        return int(above.pixels[(static_cast<size_t>(sy) * above.width + sx) * 3 + c]);
+                    };
+                    pixels[(static_cast<size_t>(y) * w + x) * 3 + c] = static_cast<unsigned char>((at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1) + 2) / 4);
+                }
+            }
+        }
+        levels.push_back(std::move(pixels));
+        measures.push_back({w, h});
+    }
+    return {measures[depth - 1].first, measures[depth - 1].second, levels[depth - 1].data()};
+}
+
 float rimLight(RimLight rim, float outside, float nx, float ny, float height, float shine) {
     if (shine <= 0) return 0;
     if (rim == RimLight::Along) {
@@ -654,8 +690,11 @@ void Paint::line(float x1, float y1, float x2, float y2, float thickness, Color 
 void Paint::wallpaper(int scene, Rect rect, float radius) {
     const auto area = pixelRect(rect, limit, scale, width, height);
     if (area.right <= area.left || area.bottom <= area.top) return;
-    const auto& image = picture(scene);
-    const float fit = std::max(rect.w / image.width, rect.h / image.height);
+    const auto& full = picture(scene);
+    const float whole = std::max(rect.w / full.width, rect.h / full.height);
+    const int depth = std::clamp(static_cast<int>(std::floor(std::log2(1 / (whole * scale)))), 0, 6);
+    const Level image = level(scene, depth);
+    const float fit = whole * full.width / image.width;
     const int columns = area.right - area.left, rows = area.bottom - area.top;
     WallpaperFrame* frame = nullptr;
     if (radius <= 0) {

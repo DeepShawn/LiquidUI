@@ -315,8 +315,11 @@ void Showcase::drawDemo(int index, Rect stage) {
     // End example
     // Example: press
     } else if (id == "press") {
-        button({cx - 86, cy - 20, 80, 40}, "Normal", Action::Press, index);
-        button({cx + 6, cy - 20, 80, 40}, "None", Action::Press, index, 1);
+        // Two buttons as wide as their labels, 12 apart and centred.
+        const float first = paint.measure("Normal", 14) + 32, second = paint.measure("None", 14) + 32;
+        const float left = cx - (first + 12 + second) / 2;
+        button({left, cy - 20, first, 40}, "Normal", Action::Press, index);
+        button({left + first + 12, cy - 20, second, 40}, "None", Action::Press, index, 1);
     // End example
     // Example: corners
     } else if (id == "corners") {

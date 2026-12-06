@@ -161,6 +161,8 @@ float Showcase::richText(const Span* spans, int count, Rect box, float size, flo
     const auto p = palette(dark());
     auto list = words(spans, count, size, face);
     float y = box.y, longest = 0;
+    // A line box is as deep as the line height in Chromium's layout units, 64ths of a pixel.
+    const float advance = std::floor(lineHeight * 64) / 64;
     for (const auto& [at, end] : breakLines(list, box.w, pretty)) {
         size_t last = end;
         while (last > at && list[last - 1].space) --last;
@@ -208,7 +210,7 @@ float Showcase::richText(const Span* spans, int count, Rect box, float size, flo
                 ++i;
             }
         }
-        y += lineHeight;
+        y += advance;
     }
     if (widest) *widest = longest;
     return y - box.y;
@@ -339,7 +341,9 @@ float Showcase::table(const Section& block, float x, float y, float width) {
     const bool props = columns == 3;
 
     // Measure the rows, then draw them.
-    const float headHeight = 39.94f;
+    // Borders collapse: the head is its 9px above and below its 13px line (21.45, in 64ths), and
+    // each row's line over it is the row's own.
+    const float headHeight = 9 + std::floor(21.45f * 64) / 64 + 9;
     std::vector<float> heights(block.count);
     for (int r = 0; r < block.count; ++r) {
         float tallest = 0;

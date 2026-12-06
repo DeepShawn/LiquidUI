@@ -791,7 +791,10 @@ float Showcase::preview(int index, float x, float y, float width) {
         const auto previous = paint.clip(stage);
         if (paint.clipping().w > 0 && paint.clipping().h > 0) {
             if (demo.scene < 4 && !spec.window) {
-                paint.wallpaper(demo.scene, stage);
+                // An <img> is drawn on whole device pixels: its box snapped, as Chromium snaps one.
+                const float k = paint.pixelScale();
+                const float left = std::round(stage.x * k) / k, top = std::round(stage.y * k) / k;
+                paint.wallpaper(demo.scene, {left, top, std::round(stage.right() * k) / k - left, std::round(stage.bottom() * k) / k - top});
             } else {
                 paint.fill(stage, 0, spec.window ? p.background : p.subtle);
                 if (!spec.window) {
