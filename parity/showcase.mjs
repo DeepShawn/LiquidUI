@@ -59,6 +59,22 @@ async function anchors(page) {
   })));
 }
 
+async function overlay(page, edition, route, index, button, name) {
+  await visit(page, edition, route);
+  const trigger = page.locator(".preview-stage").nth(index).getByRole("button", { name: button, exact: true });
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  await dialog.waitFor();
+  const state = {
+    accessibility: await dialog.ariaSnapshot(),
+    focusInside: await dialog.evaluate(el => el.contains(document.activeElement)),
+  };
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert(await trigger.evaluate(el => el === document.activeElement), edition + " restores focus after closing " + name);
+  return state;
+}
+
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--disable-webgl"] });
 try {
   const failures = [];
@@ -91,6 +107,24 @@ try {
     assert.deepEqual(candidate, baseline, route.path + " Vue preview geometry and backdrops");
     assert.equal(route.examples.length, baseline.length, route.path + " native preview count");
     assert.deepEqual(route.examples.map(example => example.height), baseline.map(stage => stage.height), route.path + " native preview heights");
+    for (const [index, example] of route.examples.entries()) {
+      const [reactTree, vueTree] = await Promise.all([react, vue].map(page => page.locator(".preview-stage").nth(index).ariaSnapshot()));
+      assert.equal(vueTree, reactTree, example.id + " accessible preview content");
+    }
+  }
+  for (const [id, button, name] of [
+    ["dialog", "Delete…", "Delete “Notes”?"],
+    ["modal", "New project…", "New project"],
+    ["sheet-snap", "Open sheet", "Places"],
+  ]) {
+    const route = nativePages.find(route => route.examples.some(example => example.id === id));
+    const index = route.examples.findIndex(example => example.id === id);
+    const [reference, candidate] = await Promise.all([
+      overlay(react, "React", route, index, button, name),
+      overlay(vue, "Vue", route, index, button, name),
+    ]);
+    assert(reference.focusInside, name + " takes focus on open");
+    assert.deepEqual(candidate, reference, name + " has the same accessible content and focus");
   }
   await react.close();
   await vue.close();

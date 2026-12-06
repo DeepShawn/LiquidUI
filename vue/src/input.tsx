@@ -37,7 +37,7 @@ export const Input = /* @__PURE__ */ forwardRef<InputProps, HTMLInputElement>("L
   const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useControllable(valueProp, defaultValue, onValueChange);
   const keep = useKept(inputRef, valueProp);
-  useFormReset(inputRef, value, defaultValue, setValue);
+  useFormReset(inputRef, value, defaultValue, valueProp === undefined ? setValue : undefined);
   const pressed = useRef(false);
   useImperativeHandle(forwardedRef, () => inputRef.current!);
   useRefraction(rootRef);

@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { useControllable } from "./internal/controllable";
+import { useFormReset } from "./internal/use-form-reset";
 import { cx } from "./internal/cx";
 import { useLayout } from "./internal/layout";
 import { createLens, quiet, understudy, unseen, type Lens, type LensOptions } from "./internal/lens";
@@ -141,6 +142,7 @@ export const Slider: ForwardRefExoticComponent<SliderProps & RefAttributes<HTMLI
   const faceRef = useRef<HTMLSpanElement>(null);
   const rehearsal = useRef<Rehearsal | null>(null);
   const [value, setValue] = useControllable(valueProp, defaultValue ?? min, onValueChange);
+  useFormReset(inputRef, value, defaultValue ?? min, valueProp === undefined ? setValue : undefined);
   const progress = max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0;
   useImperativeHandle(forwardedRef, () => inputRef.current!);
 

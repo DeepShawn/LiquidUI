@@ -1,11 +1,13 @@
 import {
   forwardRef,
+  useEffect,
   useRef,
   useId,
   type HTMLAttributes,
   type ReactNode, bind } from "./internal/hooks";
 
 import { nextTick } from "vue";
+import { afterFormReset } from "../../src/internal/form";
 
 import { useControllable } from "./internal/controllable";
 import { cx } from "./internal/cx";
@@ -35,16 +37,26 @@ export const RadioGroup = /* @__PURE__ */ forwardRef<RadioGroupProps, HTMLDivEle
   ref,
 ) {
   const own = useId();
-  const [value, setValue] = useControllable<string | null, string>(controlled, defaultValue, onValueChange);
+  const [value, setValue] = useControllable(controlled, defaultValue, next => {
+    if (next !== null) onValueChange?.(next);
+  });
   // Controlled, a press its owner doesn't take is undone, as React does (see useKept).
-  const latest = useRef(value);
-  latest.current = value;
-  const keep = () => {
-    if (controlled === undefined) return;
-    void nextTick(() => {
-      for (const input of ref.current?.querySelectorAll<HTMLInputElement>("input[type=radio]") ?? []) input.checked = input.value === latest.current;
-    });
+  const latest = useRef({ value, defaultValue, controlled, setValue });
+  latest.current = { value, defaultValue, controlled, setValue };
+  const keep = async () => {
+    await nextTick();
+    for (const input of ref.current?.querySelectorAll<HTMLInputElement>("input[type=radio]") ?? []) {
+      input.checked = input.value === latest.current.value;
+    }
   };
+  useEffect(() => {
+    const group = ref.current!;
+    return afterFormReset(group.ownerDocument, () => group.querySelector<HTMLInputElement>("input[type=radio]")?.form, () => {
+      const { value, defaultValue, controlled, setValue } = latest.current;
+      if (controlled === undefined && value !== defaultValue) setValue(defaultValue);
+      void keep();
+    });
+  }, []);
 
   return (
     <div ref={bind(ref)} role="radiogroup" aria-orientation={orientation} class={cx("lg-radio-group", className)} data-orientation={orientation} {...props}>
@@ -58,7 +70,7 @@ export const RadioGroup = /* @__PURE__ */ forwardRef<RadioGroupProps, HTMLDivEle
             disabled={disabled || item.disabled}
             onChange={() => {
               setValue(item.value);
-              keep();
+              if (controlled !== undefined) void keep();
             }}
           />
           <span>{item.label}</span>

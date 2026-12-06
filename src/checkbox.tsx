@@ -10,6 +10,7 @@ import {
 
 import { useControllable } from "./internal/controllable";
 import { cx } from "./internal/cx";
+import { useFormReset } from "./internal/use-form-reset";
 
 export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "checked" | "defaultChecked" | "onChange"> {
   checked?: boolean;
@@ -27,6 +28,7 @@ export const Checkbox: ForwardRefExoticComponent<CheckboxProps & RefAttributes<H
   const ref = useRef<HTMLInputElement>(null);
   useImperativeHandle(forwardedRef, () => ref.current!);
   const [checked, setChecked] = useControllable(controlled, defaultChecked, onCheckedChange);
+  useFormReset(ref, checked, defaultChecked, controlled === undefined ? setChecked : undefined);
 
   useEffect(() => {
     ref.current!.indeterminate = indeterminate;

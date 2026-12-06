@@ -78,6 +78,14 @@ const filterOf = (element: HTMLElement) => {
   const id = /url\("#([^"]+)"\)/.exec(element.style.filter)?.[1];
   return id ? document.getElementById(id) : null;
 };
+
+test("keeps CSS values containing semicolons in a string style", async () => {
+  const photo = "data:image/svg+xml;base64,PHN2Zy8+";
+  await render(<Glass data-testid="glass" style={`background-image: url("${photo}"); max-width: 240px`} />);
+  const glass = screen.getByTestId("glass");
+  expect(glass.style.backgroundImage).toContain(photo);
+  expect(glass.style.maxWidth).toBe("240px");
+});
 const marked = () => document.querySelector<HTMLElement>("[data-glisse-backdrop]")!;
 const nextFrame = () => frames.splice(0).forEach((callback) => callback(performance.now()));
 

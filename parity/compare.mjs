@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 import { PNG } from "pngjs";
+import * as reactExports from "../dist/index.js";
+import * as vueExports from "../vue/dist/index.js";
 import { installClock } from "./clock.mjs";
 
 const noWebGL = process.argv.includes("--no-webgl");
@@ -15,6 +17,11 @@ const parity = dirname(fileURLToPath(import.meta.url));
 const root = dirname(parity);
 const artifacts = await mkdtemp(join(tmpdir(), "liquidui-parity-"));
 const vueRequire = createRequire(join(root, "vue/package.json"));
+
+assert.deepEqual(Object.keys(vueExports), Object.keys(reactExports), "The built packages export the same controls");
+const reactStyles = await readFile(join(root, "dist/styles.css"));
+const vueStyles = await readFile(join(root, "vue/dist/styles.css"));
+assert(reactStyles.equals(vueStyles), "The CSS exports are byte-identical");
 
 async function bundle(name) {
   const result = await build({
@@ -36,12 +43,73 @@ const assets = new Map([
   ["/site.css", ["text/css", css]], ["/sonoma.webp", ["image/webp", wallpaper]], ["/geist.woff2", ["font/woff2", font]],
 ]);
 const server = createServer((req, res) => {
-  const asset = assets.get(req.url);
+  const asset = assets.get(new URL(req.url, "http://localhost").pathname);
   if (!asset) return res.writeHead(404).end();
   res.writeHead(200, { "Content-Type": asset[0] }).end(asset[1]);
 });
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const url = "http://127.0.0.1:" + server.address().port;
+
+async function interact(name, browser) {
+  const page = await browser.newPage({ viewport: { width: 840, height: 720 }, reducedMotion: "reduce" });
+  page.setDefaultTimeout(10_000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  try {
+    await page.goto(url + "/" + name + "?interactions");
+    const form = page.locator("#fields");
+    const values = () => form.evaluate(el => Object.fromEntries(new FormData(el)));
+    const initial = await values();
+    await form.getByRole("textbox", { name: "Text" }).fill("Edited");
+    await form.getByRole("searchbox").fill("Other");
+    await form.getByRole("checkbox").uncheck();
+    await form.getByRole("slider").press("End");
+    await form.getByRole("combobox", { name: "Select", exact: true }).selectOption("one");
+    await form.getByRole("radio", { name: "Two" }).check();
+    await form.getByRole("button", { name: "Increase" }).click();
+    await form.getByRole("combobox", { name: "Combobox", exact: true }).fill("Two");
+    await page.getByRole("listbox", { name: "Combobox" }).getByRole("option", { name: "Two" }).click();
+    const edited = await values();
+    await form.getByRole("button", { name: "Reset", exact: true }).click();
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
+    const reset = await values();
+
+    const controlled = page.locator("#controlled-fields");
+    await controlled.getByRole("textbox").fill("Rejected");
+    await controlled.getByRole("checkbox").click();
+    await controlled.getByRole("slider").press("End");
+    await controlled.getByRole("combobox", { name: "Controlled select" }).selectOption("one");
+    await controlled.getByRole("radio", { name: "One" }).click();
+    await controlled.getByRole("button", { name: "Reset controlled fields" }).click();
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
+    const retained = await controlled.evaluate(el => Object.fromEntries(new FormData(el)));
+
+    const toggle = page.getByRole("switch");
+    await toggle.hover();
+    await page.mouse.down();
+    await toggle.dispatchEvent("pointercancel");
+    await toggle.press("Space");
+    const afterCancel = await toggle.getAttribute("aria-checked");
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+
+    const item = page.getByRole("button", { name: "Item", exact: true });
+    await item.focus();
+    // Some browsers leave the shortcut to the page without a contextmenu event.
+    await item.dispatchEvent("keydown", { key: "F10", shiftKey: true });
+    const keyboardMenu = await page.getByRole("menu", { name: "Item actions" }).count();
+    const focused = () => page.evaluate(() => document.activeElement?.textContent);
+    const openedFocus = await focused();
+    if (keyboardMenu) {
+      await page.keyboard.press("ArrowDown");
+      assert.equal(await focused(), "Remove", name + " moves the context menu selection");
+      await page.keyboard.press("Escape");
+    }
+    return { initial, edited, reset, retained, afterCancel, keyboardMenu, openedFocus, restoredFocus: await focused(), errors };
+  } finally {
+    await page.close();
+  }
+}
 
 async function measure() {
   const rounded = n => Math.round(n * 10000) / 10000;
@@ -124,11 +192,37 @@ async function capture(name, browser) {
   async function point(selector) {
     const rect = await page.locator(selector).boundingBox();
     assert(rect, selector + " must be visible");
-    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    const center = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    await page.mouse.move(center.x, center.y);
     await paint();
+    return center;
   }
   await advance(960);
   await frame("rest");
+  const glass = await point('[data-control="Glass"] .lg-glass');
+  await page.mouse.down();
+  await advance(64);
+  await frame("glass-press-64");
+  await page.mouse.move(glass.x + 14, glass.y + 5);
+  await advance(64);
+  await frame("glass-stretch-64");
+  await page.mouse.up();
+  await advance(96);
+  await frame("glass-release-96");
+  await advance(640);
+
+  const set = state => page.evaluate(update => window.setFixtureState(update), state);
+  await set({ loading: true });
+  await advance(64);
+  await frame("loading-button-enter-64");
+  await advance(160);
+  await frame("loading-button-enter-224");
+  await advance(448);
+  await set({ loading: false });
+  await advance(64);
+  await frame("loading-button-exit-64");
+  await advance(640);
+
   await point(".lg-switch");
   await page.mouse.down();
   await advance(48);
@@ -181,13 +275,41 @@ async function capture(name, browser) {
   assert.equal(await page.locator('.lg-segmented [role="radio"]:last-child').getAttribute("aria-checked"), "true");
   assert.equal(await page.locator('.lg-tab-bar [role="tab"]:last-child').getAttribute("aria-selected"), "true");
   assert.equal(await page.getByRole("menu").count(), 1);
+  await page.keyboard.press("Escape");
+  await advance(640);
+  for (const kind of ["Dialog", "Modal", "Sheet"]) {
+    const label = kind.toLowerCase();
+    const dialog = page.locator(`[data-control="${kind}"] dialog[open]`);
+    const open = value => set({ overlay: { kind, open: value } });
+    await open(true);
+    await advance(48);
+    assert.equal(await dialog.count(), 1);
+    await frame(label + "-enter-48");
+    await advance(112);
+    await frame(label + "-enter-160");
+    await open(false);
+    await advance(64);
+    await frame(label + "-exit-64");
+    await open(true);
+    await advance(80);
+    await frame(label + "-reopen-80");
+    await open(false);
+    await advance(480);
+    assert.equal(await dialog.count(), 0);
+    await set({ overlay: null });
+  }
   assert.deepEqual(errors, []);
   for (const [control, first, second] of [
+    ["Glass", "glass-press-64", "glass-stretch-64"],
+    ["Button", "loading-button-enter-64", "loading-button-enter-224"],
     ["Switch", "switch-held-48", "switch-held-128"],
     ["SegmentedControl", "segment-selection-48", "segment-selection-128"],
     ["Slider", "slider-held-48", "slider-held-144"],
     ["TabBar", "tab-held-80", "tab-release-64"],
     ["Menu", "menu-open-32", "menu-open-128"],
+    ["Dialog", "dialog-enter-48", "dialog-enter-160"],
+    ["Modal", "modal-enter-48", "modal-enter-160"],
+    ["Sheet", "sheet-enter-48", "sheet-enter-160"],
   ]) {
     const state = label => frames.get(label).geometry.find(entry => entry.control === control).nodes;
     assert.notDeepEqual(state(first), state(second), name + " " + control + " must actually animate");
@@ -216,8 +338,24 @@ function compareFrame(label, a, b) {
 
 let browser;
 try {
+  const executablePath = process.env.CHROMIUM_PATH || undefined;
+  browser = await chromium.launch({ executablePath, args: ["--disable-webgl"] });
+  const referenceInteractions = await interact("react", browser);
+  const candidateInteractions = await interact("vue", browser);
+  assert.deepEqual(candidateInteractions, referenceInteractions, "Form reset, switch activation, and keyboard menus match");
+  assert.notDeepEqual(referenceInteractions.edited, referenceInteractions.initial);
+  assert.deepEqual(referenceInteractions.reset, referenceInteractions.initial, "Reset restores the form values");
+  assert.deepEqual(referenceInteractions.retained, { text: "Owner's value", check: "on", volume: "60", select: "two", radio: "two" });
+  assert.equal(referenceInteractions.afterCancel, "true", "A canceled pointer doesn't swallow keyboard activation");
+  assert.equal(referenceInteractions.keyboardMenu, 1);
+  assert.equal(referenceInteractions.openedFocus, "Open");
+  assert.equal(referenceInteractions.restoredFocus, "Item");
+  assert.deepEqual(referenceInteractions.errors, []);
+  console.log("Form, switch, and context menu interactions match.");
+  await browser.close();
+
   browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM_PATH || undefined,
+    executablePath,
     args: [
       ...(noWebGL ? ["--disable-webgl"] : ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]),
       "--force-color-profile=srgb", "--disable-partial-raster", "--disable-gpu-compositing", "--disable-gpu-rasterization", "--disable-skia-runtime-opts",

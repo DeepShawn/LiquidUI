@@ -136,7 +136,7 @@ export const Slider = /* @__PURE__ */ forwardRef<SliderProps, HTMLInputElement>(
   const rehearsal = useRef<Rehearsal | null>(null);
   const [value, setValue] = useControllable(valueProp, defaultValue ?? min, onValueChange);
   const keep = useKept(inputRef, valueProp);
-  useFormReset(inputRef, value, defaultValue ?? min, setValue);
+  useFormReset(inputRef, value, defaultValue ?? min, valueProp === undefined ? setValue : undefined);
   const progress = max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0;
   useImperativeHandle(forwardedRef, () => inputRef.current!);
 

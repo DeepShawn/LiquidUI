@@ -7,7 +7,7 @@
 In your Vue 3.5 app, install the release tarball.
 
 ```sh
-npm install https://github.com/DeepShawn/LiquidUI/releases/download/vue-v1.0.3/liquidui-vue-1.0.3.tgz
+npm install https://github.com/DeepShawn/LiquidUI/releases/download/vue-v1.0.4/liquidui-vue-1.0.4.tgz
 ```
 
 ```vue
@@ -40,7 +40,7 @@ npm pack
 In your Vue app, install the resulting tarball using its path on your machine.
 
 ```sh
-npm install /path/to/LiquidUI/vue/liquidui-vue-1.0.3.tgz
+npm install /path/to/LiquidUI/vue/liquidui-vue-1.0.4.tgz
 ```
 
 You can also download the **LiquidUI-vue** artifact from a successful [Build LiquidUI](https://github.com/DeepShawn/LiquidUI/actions/workflows/build.yml) run and install the tarball inside it.

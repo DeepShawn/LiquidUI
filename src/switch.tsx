@@ -245,9 +245,10 @@ export const Switch: ForwardRefExoticComponent<SwitchProps & RefAttributes<HTMLB
       settle();
     };
 
-    const click = () => {
-      if (ignoreClick) ignoreClick = false;
-      else if (!el.disabled) latest.current.setChecked(!latest.current.checked);
+    const click = (event: MouseEvent) => {
+      const afterPointer = ignoreClick && event.detail !== 0;
+      ignoreClick = false;
+      if (!afterPointer && !el.disabled) latest.current.setChecked(!latest.current.checked);
     };
 
     el.addEventListener("pointerdown", down);
