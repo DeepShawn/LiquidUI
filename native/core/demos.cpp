@@ -474,7 +474,7 @@ void Showcase::windowDemo(Demo& state, int index, Rect stage) {
     float x = outer.x;
     if (!phone) {
         const Rect panel{outer.x + 68, outer.y + 8, 180, 464};
-        paint.glass(panel, 16, inStage ? rgb(0x131313, .62f) : rgb(0xe3e2e1, .6f), 16, 12, 1, .5f, 1, .42f);
+        paint.glass(panel, 16, inStage ? rgb(0x131313, .62f) : rgb(0xe3e2e1, .6f), 16, 12, 1, .5f, 1, inStage ? .18f : .42f);
         const std::vector<SideGroup> groups{
             {"Library", {{"Controls", "M3 6h6M13 6h2M3 12h2M9 12h6M11 4v4M7 10v4"}, {"Sheet", "M3 4.5h12v9H3zM3 10.5h12"},
                          {"Dialog", "M3 4h12v8H8l-3 2.5V12H3zM9 6.5v2.5M9 10.2v.1"}}},

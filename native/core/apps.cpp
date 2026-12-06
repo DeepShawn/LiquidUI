@@ -349,7 +349,7 @@ void Showcase::appDemo(Demo& state, int index, Rect stage) {
     if (panel.right() > stage.x) {
         const auto sidebarGlass = messages ? (night ? rgb(0x2f2e2d, .62f) : rgb(0xecebea, .6f))
                                            : (night ? rgb(0x131313, .62f) : rgb(0xe3e2e1, .6f));
-        paint.glass(panel, 16, sidebarGlass, 16, 12, 1, .5f, 1, .42f);
+        paint.glass(panel, 16, sidebarGlass, 16, 12, 1, .5f, 1, night ? .18f : .42f);
         const auto held = paint.clip(panel);
         const float foot = music ? 66 : 0;
         const Rect head{panel.x, panel.y, panel.w, header};
