@@ -771,9 +771,12 @@ void Paint::glass(Rect rect, float radius, Color tint, float blur, float depth,
     const float dispersion = .2f * split;
     int margin = static_cast<int>(std::ceil((std::abs(depth * bend) * (1 + std::abs(dispersion)) + blur * 3.f + 2.f) * scale));
     if (zoom < 1) margin += static_cast<int>(std::ceil(std::max(rect.w, rect.h) * (1 / zoom - 1) * scale));
-    const int left = std::max(0, region.left - margin), top = std::max(0, region.top - margin);
-    const int cols = std::min(width, region.right + margin) - left;
-    const int rows = std::min(height, region.bottom + margin) - top;
+    // What's behind it is only what's within the clip, as a backdrop filter reads only what's drawn
+    // in its backdrop root: blurred and bent past that edge, it takes the edge's own pixels again.
+    const auto within = pixelRect(limit, limit, scale, width, height);
+    const int left = std::max(within.left, region.left - margin), top = std::max(within.top, region.top - margin);
+    const int cols = std::min(within.right, region.right + margin) - left;
+    const int rows = std::min(within.bottom, region.bottom + margin) - top;
     const int outWidth = region.right - region.left, outHeight = region.bottom - region.top;
     const auto parameters = std::array{rect.x, rect.y, rect.w, rect.h, radius, tint.r, tint.g, tint.b, tint.a,
         blur, depth, bend, split, zoom, shine, saturation, backdropScale, angle, exponent, gain, scale,
