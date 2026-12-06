@@ -25,12 +25,6 @@ std::string lowercase(std::string_view value) {
     for (char& letter : result) letter = static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
     return result;
 }
-
-bool hasLens(const Demo& demo) {
-    const std::string_view id = demo.spec->id;
-    return id == "lens" || id == "glass-lens";
-}
-
 }
 
 void Showcase::init() {
@@ -66,6 +60,7 @@ void Showcase::navigate(int destination, bool remember) {
     demos.clear();
     for (int i = 0; i < pages[page].exampleCount; ++i) demos.emplace_back(pages[page].examples + i);
     copyBlocks.clear();
+    copiedBlock = -1;
     moving = true;
 }
 
@@ -83,7 +78,8 @@ void Showcase::setReducedMotion(bool reduce) {
             demo.pick.to(demo.pick.target, true);
         }
         opening.to(opening.target, true);
-        sidebarAmount.to(sidebarAmount.target, true);
+        sidebarAmount.to(sidebarAmount.target, now, 0, ease, true);
+        titleShown.to(titleShown.target, now, 0, ease, true);
     }
     moving = true;
 }
@@ -129,6 +125,10 @@ void Showcase::activate(const Hit& hit, float x, float y) {
     switch (hit.action) {
         case Action::Page: navigate(hit.item); break;
         case Action::Tryouts: navigate(pageCount - 1); break;
+        case Action::Link:
+            if (hit.label.starts_with("/")) go(hit.label);
+            else url = hit.label;
+            break;
         case Action::Back:
             if (!history.empty()) {
                 const int back = history.back();
@@ -149,11 +149,13 @@ void Showcase::activate(const Hit& hit, float x, float y) {
         case Action::Scene: state->scene = hit.item; break;
         case Action::Copy:
             if (state) {
-                copy = state->spec->code;
+                copy = state->spec->source;
                 state->copied = true;
                 state->loadingUntil = now + 1.2;
             } else if (hit.item >= 0 && hit.item < static_cast<int>(copyBlocks.size())) {
                 copy = copyBlocks[hit.item];
+                copiedBlock = hit.item;
+                copiedUntil = now + 1.2;
             }
             break;
         case Action::Search: editor = hit; break;
@@ -254,6 +256,10 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
         return std::clamp(item.item + delta, 0.f, float(item.segmentCount - 1));
     };
     if (event == LUI_MOVE) {
+        if (!touch) {
+            hoverX = x;
+            hoverY = y;
+        }
         if (!pressed && !touching) return;
         const float dy = y - previousY, dx = x - touchX;
         const bool horizontal = std::abs(dx) > 6 && std::abs(dx) > std::abs(y - touchY);
@@ -472,12 +478,14 @@ bool Showcase::key(LiquidUIKey pressedKey, unsigned modifiers) {
 }
 
 void Showcase::navigation(float amount, bool mobile) {
+    // The site's Sidebar: a 240px panel of glass 8px in (280px at most on a phone),
+    // its header and footer over a list that scrolls and softens under them.
     navPanel = {};
     navLimit = 0;
     if (amount < .001f) return;
     const auto p = palette(dark());
     const auto view = paint.bounds();
-    const float panelWidth = mobile ? std::min(280.f, view.w - 24) : sidebarWidth - 8;
+    const float panelWidth = mobile ? std::min(280.f, view.w - 16) : 240;
     const float x = 8 - (panelWidth + 8) * (1 - amount);
     const Rect panel{x, 8, panelWidth, view.h - 16};
     navPanel = panel;
@@ -486,222 +494,156 @@ void Showcase::navigation(float amount, bool mobile) {
         hits.clear();
         hit(Action::Sidebar, -1, 0, view, "Hide navigation");
     }
-    paint.glass(panel, 24, (dark() ? rgb(0x2f2e2d, .62f) : rgb(0xecebea, .60f)), 10, 12, 1, .5f, 1, .42f);
-    paint.wordmark(dark(), {panel.x + 18, 23, 66, 22});
-    paint.text("1.0.2", panel.x + 92, 36, 11, p.muted);
-    button({panel.right() - 46, 15, 33, 34}, "☰", Action::Sidebar, -1);
-    input({panel.x + 10, 59, panel.w - 20, 41}, "Search", search, -1, 0, true);
-    const auto rows = Rect{panel.x + 9, 106, panel.w - 18, std::max(0.f, panel.h - 126)};
-    const auto held = paint.clip(rows);
-    float y = rows.y - navScroll;
+    paint.glass(panel, 16, p.sidebar, 16, 12, 1, .5f, 1, .42f);
+    const auto held = paint.clip(panel);
+    constexpr float bar = 102, foot = 64;
+    const Rect head{panel.x, panel.y, panel.w, bar}, under{panel.x, panel.bottom() - foot, panel.w, foot};
+    const auto headBehind = paint.grab(head), footBehind = paint.grab(under);
+
+    // .lg-sidebar-content: 10px in; groups 14px apart, each a 24px label over rows 30px high, 2px apart.
+    float y = panel.y + bar - navScroll;
     const auto first = search.find_first_not_of(" \t\r\n");
     const auto endOfQuery = search.find_last_not_of(" \t\r\n");
     const auto term = first == std::string::npos ? std::string{} : lowercase(std::string_view(search).substr(first, endOfQuery - first + 1));
-    bool found = false;
-    for (const auto& range : {std::pair{0, 4}, std::pair{4, pageCount - 1}}) {
-        const auto [start, end] = range;
+    bool found = false, any = false;
+    const float rowX = panel.x + 10, rowW = panel.w - 20;
+    for (int group = 0; group < sectionCount; ++group) {
         bool section = false;
-        for (int i = start; i < end; ++i) {
-            if (lowercase(pages[i].title).find(term) == std::string::npos) continue;
+        for (int i = 0; i < pageCount; ++i) {
+            if (pages[i].section != group || lowercase(pages[i].title).find(term) == std::string::npos) continue;
             if (!section) {
-                paint.text(start == 0 ? "Getting started" : "Components", rows.x + 8, y + 17, 11, p.muted, Medium);
-                y += 27;
+                if (any) y += 14;
+                paint.text(sections[group], rowX + 8, cssBaseline(y + (24 - 13.75f) / 2, 11, 13.75f), 11, p.quiet, Bold);
+                y += 24;
                 section = true;
+                any = true;
+            } else {
+                y += 2;
             }
-            const Rect row{rows.x, y, rows.w, 30};
-            if (i == page) paint.fill(row, 8, p.selected);
-            const Rect glyph{row.x + 8, row.cy() - 8, 16, 16};
-            icon(pageGlyphs[i], glyph, p.fill);
-            paint.text(pages[i].title, row.x + 33, row.cy() + 4.4f, 13, p.foreground, i == page ? Medium : Regular);
-            hit(Action::Page, -1, i, row, pages[i].title);
-            y += 32;
+            const Rect row{rowX, y, rowW, 30};
+            const bool hovered = row.contains(hoverX, hoverY) && panel.contains(hoverX, hoverY) &&
+                                 hoverY >= panel.y + bar && hoverY < panel.bottom() - foot;
+            if (i == page) paint.fill(row, 8, p.selection);
+            else if (hovered) paint.fill(row, 8, p.highlight);
+            icon(pageGlyphs[i], {row.x + 8, row.y + 6, 18, 18}, p.fill);
+            paint.text(pages[i].title, row.x + 34, cssBaseline(row.y + (30 - 16.25f) / 2, 13, 16.25f), 13, p.text, Medium);
+            if (row.y < panel.bottom() - foot && row.bottom() > panel.y + bar) hit(Action::Page, -1, i, row, pages[i].title);
+            y += 30;
             found = true;
         }
-        if (section) y += 14;
     }
-    if (!found) paint.text("No page by that name.", rows.x + 8, rows.y + 21, 13, p.muted);
-    navLimit = std::max(0.f, y + navScroll - rows.bottom());
+    if (!found) paint.text("No page by that name.", rowX + 8, cssBaseline(panel.y + bar + 4, 13, 16.25f), 13, p.muted);
+    navLimit = std::max(0.f, y + 10 + navScroll - (panel.bottom() - foot));
     navScroll = std::min(navScroll, navLimit);
+    paint.soften(head, false, headBehind);
+    paint.soften(under, true, footBehind);
+
+    // .lg-sidebar-header: the name and the version beside it, the trigger, the search field.
+    paint.wordmark(dark(), {panel.x + 18, panel.y + 16, 66.27f, 22});
+    paint.text(version, panel.x + 91.27f, panel.y + 31.25f, 10.5f, p.muted, Medium);
+    button({panel.right() - 44, panel.y + 8, 36, 36}, "☰", Action::Sidebar, -1);
+    input({panel.x + 10, panel.y + 52, panel.w - 20, 40}, "Search", search, -1, 0, true, p.sidebarField);
+    // .lg-sidebar-footer: the credit, 13px, 10px in and padded 2px 8px.
+    const float creditWidth = width("By Kelvin Zhang", 13);
+    const Rect credit{panel.x + 10, panel.bottom() - 30.25f, creditWidth + 16, 20.25f};
+    paint.text("By Kelvin Zhang", credit.x + 8, cssBaseline(credit.y + 2, 13, 16.25f), 13,
+               credit.contains(hoverX, hoverY) ? p.foreground : p.muted);
+    hit(Action::Credit, -1, 0, credit, "By Kelvin Zhang");
     paint.restore(held);
-    paint.text("By Kelvin Zhang", panel.x + 15, panel.bottom() - 11, 11, p.muted);
-    hit(Action::Credit, -1, 0, {panel.x + 10, panel.bottom() - 28, 112, 24}, "By Kelvin Zhang");
 }
 
 void Showcase::toolbar(float column, float width, float top) {
+    // .site-bar: a fade of the page under it, the trigger while the sidebar is away,
+    // the page's name once its heading has gone up under it, and a group of glass at its end.
     const auto p = palette(dark());
     const bool hasSide = wide && sidebarAmount.value >= .99;
-    for (int i = 0; i < 24; ++i) {
-        const float opacity = .87f * (1 - i / 24.f);
-        paint.fill({column, float(i * 3), width, 3}, 0, p.background.alpha(opacity));
+    // ::before blurs 10px, opaque at the top and gone 70% down its 72px; ::after
+    // lays the page's colour over it, 78% at the top and none at its foot.
+    const Rect under{column, 0, width, 72};
+    paint.frost(under, 10, .7f);
+    for (int i = 0; i < 72; ++i) {
+        paint.fill({column, float(i), width, 1}, 0, p.background.alpha(.78f * (1 - (i + .5f) / 72)));
     }
     if (!hasSide) button({24, 16, 36, 36}, "☰", Action::Sidebar, -1);
-    if (top > 64) paint.text(pages[page].title, std::max(73.f, column + 28), 37, 17, p.foreground, Semibold);
-    const Rect group{paint.bounds().w - 180, 16, 156, 36};
-    paint.glass(group, 17, p.glass, 3.0f, 6, .9f, .55f, 1, .35f);
-    paint.outline(group, 17, .7f, p.edge);
-    icon("package", {group.x + 10, group.cy() - 8, 16, 16}, p.foreground);
-    paint.text("1.0.2", group.x + 31, group.cy() + 4, 12, p.foreground, Medium);
-    hit(Action::Package, -1, 0, {group.x, group.y, 71, group.h}, "Glisse package");
-    icon("github", {group.x + 78, group.cy() - 8, 16, 16}, p.foreground);
-    hit(Action::Project, -1, 0, {group.x + 71, group.y, 36, group.h}, "GitHub");
-    icon("◐", {group.right() - 29, group.cy() - 9, 18, 18}, p.foreground);
-    hit(Action::Theme, -1, 0, {group.right() - 45, group.y, 45, group.h}, dark() ? "Use the light theme" : "Use the dark theme");
-}
-
-float Showcase::introControls(int index, float x, float y, float width) {
-    const auto p = palette(dark());
-    const std::array<std::string_view, 6> names{"Size", "Depth", "Bend", "Dispersion", "Zoom", "Frost"};
-    const std::array<float, 6> min{80, .05f, -1, 0, 1, 0};
-    const std::array<float, 6> max{240, 1, 3, 3, 2, 12};
-    const std::array<float, 6> step{2, .01f, .05f, .05f, .01f, .5f};
-    const int cols = paint.bounds().w > 760 ? 3 : 2;
-    const float gap = cols == 3 ? 28 : 20;
-    const float w = (width - (cols - 1) * gap) / cols;
-    for (int i = 0; i < 6; ++i) {
-        const float left = x + (i % cols) * (w + gap);
-        const float top = y + static_cast<float>(i / cols) * 67.45f;
-        std::ostringstream value;
-        value << std::fixed << std::setprecision(i == 0 ? 0 : i == 5 ? 1 : 2) << demos[index].values[i];
-        paint.text(names[i], left, top + 13, 13, p.foreground, Medium);
-        paint.text(value.str(), left + w - paint.measure(value.str(), 13), top + 13, 13, p.muted);
-        slider({left, top + 21.45f, w, 40}, index, i, names[i], min[i], max[i], step[i]);
+    const float named = float(titleShown.value);
+    if (named > .001f) {
+        const float left = std::max(24.f + (hasSide ? 0 : 44), column + 32) + 4;
+        const auto previous = paint.clip({left, 0, paint.bounds().w - 200 - left, 60});
+        paint.text(pages[page].title, left, 39 + 4 * (1 - named) * !reduced, 15, p.foreground.alpha(named), Bold);
+        paint.restore(previous);
     }
-    return y + static_cast<float>(6 / cols) * 67.45f + 10;
-}
-
-float Showcase::codeBlock(std::string_view code, int index, float x, float y, float width) {
-    const auto p = palette(dark());
-    const auto lines = std::count(code.begin(), code.end(), '\n') + 1;
-    const float h = 30 + 20 * static_cast<float>(lines);
-    const Rect box{x, y, width, h};
-    paint.fill(box, 11, p.subtle);
-    paint.outline(box, 11, 1, p.line);
-    const auto previous = paint.clip(box.inset(14, 9));
-    paint.paragraph(code, {x + 16, y + 12, width * 15, h}, 12, 20, p.foreground, Monospace);
-    paint.restore(previous);
-    const int item = index < 0 ? static_cast<int>(copyBlocks.size()) : 0;
-    if (index < 0) copyBlocks.push_back(code);
-    button({box.right() - 70, y + 6, 63, 29}, index >= 0 && demos[index].copied ? "Copied" : "Copy",
-           Action::Copy, index, item);
-    return y + h;
+    (void)top;
+    // .lg-toolbar-group: 36px high, 4px padding and gaps: the package with its version, GitHub, the theme.
+    const float label = this->width(version, 12);
+    const float package = 8 + 18 + 5 + label + 2 + 8;
+    const float groupWidth = 4 + package + 4 + 36 + 4 + 36 + 4;
+    const Rect group{paint.bounds().w - 24 - groupWidth, 16, groupWidth, 36};
+    paint.glass(group, 18, p.field, 3, 6, 1, .5f, 1, dark() ? .27f : .5f, 1.95f, 1, 0, 2, 1, RimLight::Along);
+    paint.outline(group.inset(-.5f, -.5f), 18.5f, .5f, p.fieldEdge);
+    const Rect packageItem{group.x + 4, group.y + 4, package, 28};
+    icon("package", {packageItem.x + 8, group.y + 9, 18, 18}, p.foreground);
+    paint.text(version, packageItem.x + 31, 37.09f, 12, p.foreground);
+    hit(Action::Package, -1, 0, packageItem, "Glisse package");
+    const Rect github{packageItem.right() + 4, group.y + 4, 36, 28};
+    icon("github", {github.x + 9, group.y + 9, 18, 18}, p.foreground);
+    hit(Action::Project, -1, 0, github, "GitHub");
+    const Rect theme{github.right() + 4, group.y + 4, 36, 28};
+    icon("◐", {theme.x + 9, group.y + 9, 18, 18}, p.foreground);
+    hit(Action::Theme, -1, 0, theme, dark() ? "Use the light theme" : "Use the dark theme");
 }
 
 float Showcase::preview(int index, float x, float y, float width) {
+    // .preview: a bar with Preview and Code and the backdrops, over the stage or the source.
     auto& demo = demos[index];
     const auto& spec = *demo.spec;
     const auto p = palette(dark());
-    if (spec.title[0]) {
-        paint.text(spec.title, x, y + 22, 20, p.foreground, Semibold);
-        y += 34;
-        paint.fill({x, y, width, 1}, 0, p.line);
-        y += 12;
-    }
-    if (spec.lead[0]) y = paint.paragraph(spec.lead, {x, y, width, 0}, 15, 24.75f, p.foreground) + 16;
-    if (hasLens(demo)) y = introControls(index, x, y, width);
-    if (std::string_view(spec.id) == "corners") {
-        const float sliderWidth = (width - 28) / (paint.bounds().w <= 760 ? 2 : 3);
-        std::ostringstream amount;
-        amount << std::fixed << std::setprecision(2) << 1 + demo.values[0];
-        const std::string label = demo.values[0] <= 0 ? "round" : demo.values[0] >= 1 ? "squircle" : "superellipse(" + amount.str() + ")";
-        paint.text("Squircle", x, y + 13, 13, p.foreground, Medium);
-        paint.text(label, x + sliderWidth - paint.measure(label, 13), y + 13, 13, p.muted);
-        slider({x, y + 21.45f, sliderWidth, 40}, index, 0, "Squircle", 0, 1, .05f);
-        y += 77.45f;
-    }
     const Rect bar{x + 1, y + 1, width - 2, 44};
-    paint.fill(bar, 0, p.background);
     segments({bar.x + 8, bar.y + 5.5f, 168, 32}, index, Action::Tab, demo.code ? 1 : 0, {"Preview", "Code"});
     paint.fill({bar.x, bar.bottom() - 1, bar.w, 1}, 0, p.line);
-    if (demo.code) return codeBlock(spec.code, index, x, bar.bottom(), width) + 28;
-    if (!spec.window && (spec.excludedScenes & 15u) != 15) {
-        float left = bar.right() - 15;
-        for (int scene = 4; scene >= 0; --scene) {
-            if (spec.excludedScenes & (1u << scene)) continue;
-            const Rect swatch{left - 16, bar.cy() - 8, 16, 16};
-            if (scene < 4) paint.wallpaper(scene, swatch, 8);
-            else paint.fill(swatch, 8, p.subtle);
-            paint.outline(swatch, 8, 1, p.line);
-            if (scene == demo.scene) paint.outline(swatch.inset(-4, -4), 12, 2, p.foreground);
-            hit(Action::Scene, index, scene, swatch.inset(-2, -6), labels[scene]);
-            left -= 22;
-        }
-    }
-
-    const Rect stage{x + 1, bar.bottom(), width - 2, float(spec.height)};
-    const auto previous = paint.clip(stage);
-    if (demo.scene < 4 && !spec.window) {
-        paint.wallpaper(demo.scene, stage);
+    float bottom;
+    if (demo.code) {
+        bottom = bar.bottom() + code(spec.code, spec.lineCount, spec.source, index, 0, {bar.x, bar.bottom(), bar.w, 0}, false);
     } else {
-        paint.fill(stage, 0, p.subtle);
-        if (!spec.window) {
-            const float top = stage.y + 8 + 16 * std::max(0.f, std::floor((paint.clipping().y - stage.y - 8) / 16));
-            for (float py = top; py < std::min(stage.bottom(), paint.clipping().bottom()); py += 16) {
-                for (float px = stage.x + 8; px < stage.right(); px += 16) {
-                    paint.fill({px - 1, py - 1, 2, 2}, 1, p.foreground.alpha(.12f));
-                }
+        if (!spec.window && (spec.excludedScenes & 15u) != 15) {
+            float left = bar.right() - 14;
+            for (int scene = 4; scene >= 0; --scene) {
+                if (spec.excludedScenes & (1u << scene)) continue;
+                const Rect swatch{left - 16, bar.cy() - 8, 16, 16};
+                if (scene < 4) paint.wallpaper(scene, swatch, 8);
+                else paint.fill(swatch, 8, p.subtle);
+                paint.outline(swatch, 8, 1, p.line);
+                if (scene == demo.scene) paint.outline(swatch.inset(-4, -4), 12, 2, p.foreground);
+                hit(Action::Scene, index, scene, swatch.inset(-2, -6), labels[scene]);
+                left -= 22;
             }
         }
+        const Rect stage{x + 1, bar.bottom(), width - 2, float(spec.height)};
+        const auto previous = paint.clip(stage);
+        if (paint.clipping().w > 0 && paint.clipping().h > 0) {
+            if (demo.scene < 4 && !spec.window) {
+                paint.wallpaper(demo.scene, stage);
+            } else {
+                paint.fill(stage, 0, spec.window ? p.background : p.subtle);
+                if (!spec.window) {
+                    const float top = stage.y + 8 + 16 * std::max(0.f, std::floor((paint.clipping().y - stage.y - 8) / 16));
+                    for (float py = top; py < std::min(stage.bottom(), paint.clipping().bottom()); py += 16) {
+                        for (float px = stage.x + 8; px < stage.right(); px += 16) {
+                            paint.fill({px - 1, py - 1, 2, 2}, 1, p.foreground.alpha(.12f));
+                        }
+                    }
+                }
+            }
+            inStage = dark() || (demo.scene < 4 && !spec.window);
+            drawDemo(index, stage);
+            inStage = dark();
+        }
+        paint.restore(previous);
+        bottom = stage.bottom();
     }
-    inStage = dark() || (demo.scene < 4 && !spec.window);
-    if (paint.clipping().w > 0 && paint.clipping().h > 0) drawDemo(index, stage);
-    inStage = dark();
-    paint.restore(previous);
-    const Rect figure{x, y, width, 46 + stage.h};
+    const Rect figure{x, y, width, bottom + 1 - y};
     paint.outside(figure, 14, p.background);
     paint.outline(figure, 14, 1, p.line);
-    return stage.bottom() + 29;
-}
-
-float Showcase::pageContent(float x, float y, float width) {
-    const auto p = palette(dark());
-    const auto& active = pages[page];
-    paint.text(active.title, x, y + 29, 32, p.foreground, Semibold);
-    y = paint.paragraph(active.lead, {x, y + 46.8f, width, 0}, 17, 26.35f, p.muted) + 28;
-    for (int i = 0; i < static_cast<int>(demos.size()); ++i) y = preview(i, x, y, width);
-
-    if (page == 1) {
-        paint.text("React", x, y + 20, 20, p.foreground, Semibold);
-        y = codeBlock("npm install glisse", -1, x, y + 36, width) + 26;
-        paint.text("Vue 3", x, y + 20, 20, p.foreground, Semibold);
-        y = paint.paragraph("Use the Vue release tarball in your Vue app. The native builds use the same showcase with platform-native windows.",
-                            {x, y + 38, width, 0}, 15, 24.75f, p.foreground) + 16;
-        y = codeBlock("npm install https://github.com/DeepShawn/LiquidUI/releases/download/vue-v1.0.3/liquidui-vue-1.0.3.tgz",
-                      -1, x, y, width) + 26;
-    } else if (page == 3) {
-        y = codeBlock("npx skills add 0kzh/glisse", -1, x, y, width) + 26;
-        y = paint.paragraph("Convert an existing app with the LiquidUI skill. Keep labels, keyboard navigation and component state.",
-                            {x, y, width, 0}, 15, 24.75f, p.foreground) + 20;
-    }
-
-    if (active.propertyCount > 0) {
-        paint.text("Props", x, y + 25, 20, p.foreground, Semibold);
-        y += 39;
-        paint.text("Prop", x + 12, y + 15, 13, p.muted, Medium);
-        paint.text("Type", x + width * .61f, y + 15, 13, p.muted, Medium);
-        y += 26;
-        for (int i = 0; i < active.propertyCount; ++i) {
-            const auto& prop = active.properties[i];
-            paint.fill({x, y, width, 1}, 0, p.line);
-            paint.text(prop.name, x + 11, y + 22, 12, p.foreground, Monospace);
-            paint.text(prop.type, x + width * .61f, y + 22, 11, p.muted, Monospace);
-            y = paint.paragraph(prop.description, {x + 11, y + 31, width * .56f, 0}, 13, 21, p.muted) + 14;
-        }
-    }
-
-    y += 34;
-    paint.fill({x, y, width, 1}, 0, p.line);
-    const bool listed = page + 1 < pageCount;
-    if (listed && page > 0) {
-        const auto previous = "← " + std::string(pages[page - 1].title);
-        paint.text(previous, x, y + 34, 14, p.foreground, Medium);
-        hit(Action::Page, -1, page - 1, {x, y + 17, paint.measure(previous, 14, Medium) + 5, 26}, previous);
-    }
-    const int next = listed ? page + 1 : 0;
-    const auto after = std::string(pages[next].title) + " →";
-    const float size = paint.measure(after, 14, Medium);
-    paint.text(after, x + width - size, y + 34, 14, p.foreground, Medium);
-    hit(next == pageCount - 1 ? Action::Tryouts : Action::Page, -1, next, {x + width - size - 5, y + 17, size + 5, 26}, after);
-    return y + 112;
+    return figure.bottom();
 }
 
 void Showcase::draw(int pixelWidth, int pixelHeight, float scale, double time) {
@@ -713,8 +655,12 @@ void Showcase::draw(int pixelWidth, int pixelHeight, float scale, double time) {
     const auto screen = paint.bounds();
     const bool prior = wide;
     wide = screen.w >= 860;
-    sidebarAmount.to((wide ? sidebarOpen : mobileOpen) ? 1 : 0, prior != wide || reduced);
-    moving |= sidebarAmount.step(elapsed, sidebarAmount.target ? 330 : 420, sidebarAmount.target ? 38 : 43);
+    // Glisse's sidebar: open over 450 ms, closed over 330 ms, on the curves traced from macOS's Weather.
+    static constexpr double opens[]{0, .066, .203, .356, .497, .617, .714, .789, .847, .89, .922, .945, .962, .974, .982, .988, .992, .995, .998, .999, 1};
+    static constexpr double closes[]{0, .148, .267, .385, .481, .578, .652, .726, .778, .83, .867, .896, .919, .941, .956, .967, .978, .985, .993, 1};
+    const bool open = wide ? sidebarOpen : mobileOpen;
+    sidebarAmount.to(open ? 1 : 0, now, open ? .45 : .33, open ? Easing::linear(opens) : Easing::linear(closes), prior != wide || reduced);
+    moving |= sidebarAmount.step(now);
 
     if (pressed && !scrollGesture) {
         const auto held = *pressed;
@@ -749,6 +695,10 @@ void Showcase::draw(int pixelWidth, int pixelHeight, float scale, double time) {
         if (demo.copied && now >= demo.loadingUntil) demo.copied = false;
         moving |= demo.copied;
     }
+    if (copiedBlock >= 0) {
+        if (now >= copiedUntil) copiedBlock = -1;
+        else moving = true;
+    }
     const bool leaving = opening.target == 0;
     const double opacityStiffness = overlay == Popup::Menu ? 600 : overlay == Popup::Sheet ? 380 :
         overlay == Popup::Combo ? 1296 : leaving ? 900 : 520;
@@ -775,6 +725,9 @@ void Showcase::draw(int pixelWidth, int pixelHeight, float scale, double time) {
     paint.restore(before);
     scrollLimit = std::max(0.f, end + scroll - screen.h);
     scroll = std::min(scroll, scrollLimit);
+    // The bar names the page once its heading has gone up under the bar's 60px (180 ms, ease).
+    titleShown.to(start + 36.8f - scroll < headerHeight ? 1 : 0, now, .18, ease, reduced);
+    moving |= titleShown.step(now);
     toolbar(near, column.w, scroll);
     navigation(float(sidebarAmount.value), !wide);
     popup();

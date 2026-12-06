@@ -49,8 +49,15 @@ int main(int argc, char** argv) {
     liquidui_theme(app.get(), 0);
     if (argc >= 3) {
         require(liquidui_route(app.get(), argv[1]), "Unknown route");
-        const int w = argc == 5 ? std::atoi(argv[3]) : 1280, h = argc == 5 ? std::atoi(argv[4]) : 850;
-        snapshot(argv[2], liquidui_draw(app.get(), w, h, 1, 0), w, h);
+        const int w = argc >= 5 ? std::atoi(argv[3]) : 1280, h = argc >= 5 ? std::atoi(argv[4]) : 850;
+        // A sixth argument draws the dark theme.
+        if (argc >= 7 && std::string_view(argv[6]) == "dark") liquidui_theme(app.get(), 1);
+        liquidui_draw(app.get(), w, h, 1, 0);
+        // An optional fifth argument scrolls the page down that far first.
+        if (argc >= 6) liquidui_scroll(app.get(), w / 2.f + 200, h / 2.f, static_cast<float>(std::atof(argv[5])));
+        // Let what the scroll set going settle, as a browser's screenshot is taken after it has.
+        for (int frame = 1; frame < 120; ++frame) liquidui_draw(app.get(), w, h, 1, frame / 60.0);
+        snapshot(argv[2], liquidui_draw(app.get(), w, h, 1, 2), w, h);
         return 0;
     }
 
@@ -61,7 +68,7 @@ int main(int argc, char** argv) {
         require(liquidui_route(app.get(), page.path), page.path);
         require(std::string_view(liquidui_current_route(app.get())) == page.path, "Wrong page");
         for (int e = 0; e < page.exampleCount; ++e) {
-            require(page.examples[e].code[0] != '\0', "Empty native example");
+            require(page.examples[e].lineCount > 0, "Empty native example");
             examples.insert(page.examples[e].id);
         }
         // The rendered surface includes the real navigation, artwork, and controls.

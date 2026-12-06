@@ -64,7 +64,7 @@ struct Typeface {
 };
 
 const stbtt_fontinfo& font(Face face) {
-    static const Typeface faces[] = {Typeface(fonts[0]), Typeface(fonts[1]), Typeface(fonts[2]), Typeface(fonts[3])};
+    static const Typeface faces[] = {Typeface(fonts[0]), Typeface(fonts[1]), Typeface(fonts[2]), Typeface(fonts[3]), Typeface(fonts[4])};
     return faces[face].font;
 }
 
@@ -86,6 +86,9 @@ int codepoint(std::string_view& text) {
     }
     return value;
 }
+
+constexpr float arrowAdvance = .954f;
+bool arrow(int point) { return point == 0x2190 || point == 0x2192; }
 
 int em(const stbtt_fontinfo& face) {
     const auto* table = face.data + face.head + 18;
@@ -231,22 +234,31 @@ void Paint::blend(int x, int y, Color color, float coverage) {
     else if (a > 0) destination = packed(mix(rgb(destination), color, a));
 }
 
-float Paint::measure(std::string_view value, float size, Face face) const {
+float Paint::measure(std::string_view value, float size, Face face, float tracking) const {
     auto& type = font(face);
-    float total = 0;
+    float total = 0, spacing = 0;
     int prev = -1;
     while (!value.empty()) {
-        const int index = stbtt_FindGlyphIndex(&type, codepoint(value));
+        const int point = codepoint(value);
+        if (arrow(point)) {
+            // Geist has no arrows; the browser takes them from the system's sans-serif.
+            total += arrowAdvance * em(type);
+            spacing += tracking;
+            prev = -1;
+            continue;
+        }
+        const int index = stbtt_FindGlyphIndex(&type, point);
         if (prev >= 0) total += stbtt_GetGlyphKernAdvance(&type, prev, index);
         int advance;
         stbtt_GetGlyphHMetrics(&type, index, &advance, nullptr);
         total += advance;
+        spacing += tracking;
         prev = index;
     }
-    return (total * size) / em(type);
+    return (total * size) / em(type) + spacing;
 }
 
-void Paint::text(std::string_view value, float x, float baseline, float size, Color color, Face face) {
+void Paint::text(std::string_view value, float x, float baseline, float size, Color color, Face face, float tracking) {
     if (value.empty() || baseline < limit.y || baseline - size > limit.bottom()) return;
     const auto area = pixelRect(limit, limit, scale, width, height);
     auto& type = font(face);
@@ -255,7 +267,21 @@ void Paint::text(std::string_view value, float x, float baseline, float size, Co
     int prev = -1;
     const int line = static_cast<int>(std::lround(baseline * scale));
     while (!value.empty()) {
-        const int index = stbtt_FindGlyphIndex(&type, codepoint(value));
+        const int point = codepoint(value);
+        if (arrow(point)) {
+            // Drawn as the fallback font draws it: a shaft and two arms, 0.954em across.
+            const float left = position / scale, y = baseline - .32f * size, thick = .085f * size;
+            const float tip = point == 0x2190 ? left + .107f * size : left + .83f * size;
+            const float tail = point == 0x2190 ? left + .83f * size : left + .107f * size;
+            const float back = point == 0x2190 ? tip + .32f * size : tip - .32f * size;
+            this->line(tip, y, tail, y, thick, color);
+            this->line(tip, y, back, y - .32f * size, thick, color);
+            this->line(tip, y, back, y + .32f * size, thick, color);
+            position += arrowAdvance * size * scale + tracking * scale;
+            prev = -1;
+            continue;
+        }
+        const int index = stbtt_FindGlyphIndex(&type, point);
         if (prev >= 0) position += unitSize * stbtt_GetGlyphKernAdvance(&type, prev, index);
         const auto& drawn = glyph(face, index, size * scale);
         const int left = static_cast<int>(std::lround(position)) + drawn.x;
@@ -268,7 +294,7 @@ void Paint::text(std::string_view value, float x, float baseline, float size, Co
         }
         int advance;
         stbtt_GetGlyphHMetrics(&type, index, &advance, nullptr);
-        position += advance * unitSize;
+        position += advance * unitSize + tracking * scale;
         prev = index;
     }
 }
@@ -621,6 +647,143 @@ void Paint::glass(Rect rect, float radius, Color tint, float blur, float depth,
         for (int row = 0; row < outHeight; ++row) {
             const auto current = buffer.data() + static_cast<size_t>(region.top + row) * width + region.left;
             std::copy_n(current, outWidth, frame->pixels.data() + static_cast<size_t>(row) * outWidth);
+        }
+    }
+}
+
+
+std::vector<std::uint32_t> Paint::grab(Rect rect) const {
+    const auto area = pixelRect(rect, bounds(), scale, width, height);
+    std::vector<std::uint32_t> out;
+    out.reserve(static_cast<size_t>(std::max(0, area.right - area.left)) * std::max(0, area.bottom - area.top));
+    for (int y = area.top; y < area.bottom; ++y) {
+        out.insert(out.end(), buffer.begin() + static_cast<size_t>(y) * width + area.left,
+                   buffer.begin() + static_cast<size_t>(y) * width + area.right);
+    }
+    return out;
+}
+
+namespace {
+
+// A Gaussian blur of a premultiplied-free RGB image, as three box blurs.
+void blurred(std::vector<float>& image, int w, int h, float sigma) {
+    if (sigma < .3f) return;
+    const int boxes = 3;
+    const float ideal = std::sqrt(12 * sigma * sigma / boxes + 1);
+    int lower = static_cast<int>(std::floor(ideal));
+    if (lower % 2 == 0) --lower;
+    const int upper = lower + 2;
+    const int lowerCount = static_cast<int>(std::round((12 * sigma * sigma - boxes * lower * lower - 4 * boxes * lower - 3 * boxes) / (-4 * lower - 4)));
+    std::vector<float> line;
+    for (int pass = 0; pass < boxes; ++pass) {
+        const int radius = ((pass < lowerCount ? lower : upper) - 1) / 2;
+        for (int axis = 0; axis < 2; ++axis) {
+            const int length = axis ? h : w, lines = axis ? w : h;
+            line.resize(static_cast<size_t>(length) * 3);
+            for (int l = 0; l < lines; ++l) {
+                const auto at = [&](int i) -> float* {
+                    i = std::clamp(i, 0, length - 1);
+                    return &image[(axis ? static_cast<size_t>(i) * w + l : static_cast<size_t>(l) * w + i) * 3];
+                };
+                float sum[3] = {0, 0, 0};
+                for (int i = -radius - 1; i < radius; ++i) for (int c = 0; c < 3; ++c) sum[c] += at(i)[c];
+                for (int i = 0; i < length; ++i) {
+                    for (int c = 0; c < 3; ++c) {
+                        sum[c] += at(i + radius)[c] - at(i - radius - 1)[c];
+                        line[static_cast<size_t>(i) * 3 + c] = sum[c] / (2 * radius + 1);
+                    }
+                }
+                for (int i = 0; i < length; ++i) for (int c = 0; c < 3; ++c) at(i)[c] = line[static_cast<size_t>(i) * 3 + c];
+            }
+        }
+    }
+}
+
+}
+
+void Paint::soften(Rect band, bool foot, const std::vector<std::uint32_t>& behind) {
+    const auto area = pixelRect(band, bounds(), scale, width, height);
+    const int w = area.right - area.left, h = area.bottom - area.top;
+    if (w <= 0 || h <= 0 || behind.size() != static_cast<size_t>(w) * h) return;
+    // Glisse's ScrollEdges: blurs of 0.15, 0.34, 0.6 and all of a quarter of the
+    // band's depth (12px at most), each over less of it, then faded from 0.4 at its edge.
+    constexpr std::array<std::array<float, 2>, 4> stages{{{.15f, 1}, {.34f, .8f}, {.6f, .6f}, {1, .4f}}};
+    const float most = std::min(12.f, band.h * .25f) * scale;
+    const int reach = static_cast<int>(std::ceil(most * 3));
+    // What's blurred reaches past the band, into what the view holds beyond it.
+    const int top = foot ? std::max(0, area.top - reach) : area.top;
+    const int bottom = foot ? area.bottom : std::min(height, area.bottom + reach);
+    const int rows = bottom - top;
+    std::vector<float> source(static_cast<size_t>(w) * rows * 3);
+    for (int y = 0; y < rows; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const auto pixel = buffer[static_cast<size_t>(top + y) * width + area.left + x];
+            float* to = &source[(static_cast<size_t>(y) * w + x) * 3];
+            to[0] = float((pixel >> 16) & 255); to[1] = float((pixel >> 8) & 255); to[2] = float(pixel & 255);
+        }
+    }
+    std::vector<float> result(source), layer;
+    const auto depth = [&](int y) {
+        const float from = foot ? float(area.bottom - (top + y) - .5f) : float(top + y - area.top + .5f);
+        return std::clamp(from / std::max(1.f, float(h)), 0.f, 1.f);
+    };
+    for (const auto& [share, end] : stages) {
+        layer = source;
+        blurred(layer, w, rows, most * share);
+        for (int y = 0; y < rows; ++y) {
+            const float t = depth(y);
+            const float ramp = t <= end - .4f ? 1 : t >= end ? 0 : (end - t) / .4f;
+            if (ramp <= 0) continue;
+            for (size_t i = static_cast<size_t>(y) * w * 3; i < static_cast<size_t>(y + 1) * w * 3; ++i) {
+                result[i] += (layer[i] - result[i]) * ramp;
+            }
+        }
+    }
+    for (int y = area.top; y < area.bottom; ++y) {
+        const float t = depth(y - top);
+        const float mask = t < .6f ? .4f + t / .6f * .1f : t < .85f ? .5f + (t - .6f) / .25f * .3f : .8f + (t - .85f) / .15f * .2f;
+        for (int x = 0; x < w; ++x) {
+            const auto under = behind[static_cast<size_t>(y - area.top) * w + x];
+            const float* over = &result[(static_cast<size_t>(y - top) * w + x) * 3];
+            const auto channel = [&](int shift, float value) {
+                const float base = float((under >> shift) & 255);
+                return static_cast<std::uint32_t>(std::clamp(base + (value - base) * mask, 0.f, 255.f) + .5f) << shift;
+            };
+            buffer[static_cast<size_t>(y) * width + area.left + x] =
+                0xff000000u | channel(16, over[0]) | channel(8, over[1]) | channel(0, over[2]);
+        }
+    }
+}
+
+
+void Paint::frost(Rect rect, float sigma, float clear) {
+    const auto area = pixelRect(rect, limit, scale, width, height);
+    const int w = area.right - area.left, h = area.bottom - area.top;
+    if (w <= 0 || h <= 0) return;
+    // What's under the bottom of the band is read too, so the blur doesn't brighten its foot.
+    const int reach = static_cast<int>(std::ceil(sigma * scale * 3));
+    const int rows = std::min(height, area.bottom + reach) - area.top;
+    std::vector<float> image(static_cast<size_t>(w) * rows * 3);
+    for (int y = 0; y < rows; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const auto pixel = buffer[static_cast<size_t>(area.top + y) * width + area.left + x];
+            float* to = &image[(static_cast<size_t>(y) * w + x) * 3];
+            to[0] = float((pixel >> 16) & 255); to[1] = float((pixel >> 8) & 255); to[2] = float(pixel & 255);
+        }
+    }
+    blurred(image, w, rows, sigma * scale);
+    for (int y = 0; y < h; ++y) {
+        const float t = (y + .5f) / (rect.h * scale);
+        const float mask = std::clamp(1 - t / clear, 0.f, 1.f);
+        if (mask <= 0) continue;
+        for (int x = 0; x < w; ++x) {
+            auto& pixel = buffer[static_cast<size_t>(area.top + y) * width + area.left + x];
+            const float* over = &image[(static_cast<size_t>(y) * w + x) * 3];
+            const auto channel = [&](int shift, float value) {
+                const float base = float((pixel >> shift) & 255);
+                return static_cast<std::uint32_t>(std::clamp(base + (value - base) * mask, 0.f, 255.f) + .5f) << shift;
+            };
+            pixel = 0xff000000u | channel(16, over[0]) | channel(8, over[1]) | channel(0, over[2]);
         }
     }
 }

@@ -31,7 +31,16 @@ constexpr Color rgb(unsigned value, float a = 1) {
 }
 Color mix(Color from, Color to, float amount);
 
-enum Face { Regular, Medium, Semibold, Monospace };
+// Where a browser puts the baseline of Geist text in a line box: its ascent and
+// descent are rounded to whole pixels and the half-leading above them floored.
+inline float cssBaseline(float top, float size, float lineHeight, float ascent = 1.005f, float descent = .295f) {
+    const float above = static_cast<float>(static_cast<int>(ascent * size + .5f));
+    const float below = static_cast<float>(static_cast<int>(descent * size + .5f));
+    const float leading = (lineHeight - above - below) / 2;
+    return top + (leading < 0 ? static_cast<float>(static_cast<int>(leading - .999f)) : static_cast<float>(static_cast<int>(leading))) + above;
+}
+
+enum Face { Regular, Medium, Semibold, Monospace, Bold };
 enum class RimLight { Directional, Along };
 
 // A native raster surface. Coordinates stay in CSS pixels / dp / points.
@@ -45,9 +54,9 @@ public:
     const std::uint32_t* pixels() const { return buffer.data(); }
     int pixelWidth() const { return width; }
     int pixelHeight() const { return height; }
-    float measure(std::string_view value, float size, Face face = Regular) const;
+    float measure(std::string_view value, float size, Face face = Regular, float tracking = 0) const;
     float paragraph(std::string_view value, Rect rect, float size, float lineHeight, Color color, Face face = Regular);
-    void text(std::string_view value, float x, float baseline, float size, Color color, Face face = Regular);
+    void text(std::string_view value, float x, float baseline, float size, Color color, Face face = Regular, float tracking = 0);
     void center(std::string_view value, Rect rect, float size, Color color, Face face = Regular);
     void fill(Rect rect, float radius, Color color);
     void outline(Rect rect, float radius, float thickness, Color color);
@@ -57,6 +66,13 @@ public:
     void wallpaper(int scene, Rect area, float radius = 0);
     bool symbol(std::string_view name, Rect rect, Color color);
     void wordmark(bool dark, Rect rect);
+    // The pixels of rect as they are now, to stand behind what's drawn over them.
+    std::vector<std::uint32_t> grab(Rect rect) const;
+    // A scroll view's band under what lies over its top (or, with foot, its bottom):
+    // what's drawn there blurred more the nearer its outer edge, and faded into `behind`.
+    void soften(Rect band, bool foot, const std::vector<std::uint32_t>& behind);
+    // backdrop-filter: blur(sigma) under a mask from opaque at the top to clear at `clear` of its height.
+    void frost(Rect rect, float sigma, float clear);
     void glass(Rect rect, float radius, Color tint, float blur = 3, float depth = 9,
                float bend = 1.05f, float split = 0.6f, float zoom = 1,
                float shine = 0.36f, float saturation = 1.35f, float backdropScale = 1,

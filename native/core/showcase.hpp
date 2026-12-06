@@ -9,13 +9,14 @@
 #include <array>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace liquidui {
 
 enum class Action {
     Page, Back, Sidebar, Theme, Package, Project, Credit, Tryouts, Search, Tab, Scene, Copy,
-    Press, Toggle, Slider, Segment, Step, Edit, Clear, Choose, Open, Context, Close, Option, Lens, Scroll,
+    Press, Toggle, Slider, Segment, Step, Edit, Clear, Choose, Open, Context, Close, Option, Lens, Scroll, Link,
 };
 enum class Popup { None, Menu, Select, Combo, Dialog, Modal, Sheet };
 enum class Variant { Glass, Filled, Destructive };
@@ -86,7 +87,8 @@ private:
     void button(Rect box, std::string_view label, Action action, int demo,
                 int item = 0, Variant variant = Variant::Glass, unsigned tint = 0, bool busy = false);
     void icon(std::string_view name, Rect bounds, Color color, float thickness = 1.5f);
-    void input(Rect r, std::string_view label, std::string_view value, int demo, int item = 0, bool search = false);
+    void input(Rect r, std::string_view label, std::string_view value, int demo, int item = 0, bool search = false,
+               std::optional<Color> tint = std::nullopt);
     void switchControl(Rect r, int demo, int item, std::string_view label, bool checked);
     void slider(Rect r, int demo, int item, std::string_view label, float min, float max, float step);
     void segments(Rect r, int demo, Action action, int selected, const std::vector<std::string_view>& choices, bool icons = false);
@@ -95,10 +97,23 @@ private:
     void progress(Rect r, float value);
     void fieldChevron(Rect r, int demo, std::string_view label, std::string_view value);
 
+    struct Word {
+        std::string_view text;
+        int span, style;
+        const char* link;
+        float width;
+        bool space, start, end;
+    };
+    float width(std::string_view value, float size, Face face = Regular, float tracking = 0);
+    std::vector<Word> words(const Span* spans, int count, float size, Face face);
+    float richText(const Span* spans, int count, Rect box, float size, float lineHeight, Color color,
+                   Face face, bool draw, float* widest = nullptr);
+    void contentWidths(const Span* spans, int count, float size, Face face, float& least, float& most);
+    float code(const Line* lines, int count, std::string_view source, int demo, int item, Rect box, bool framed);
+    float settings(int index, float x, float y, float width);
+    float table(const Section& block, float x, float y, float width);
     float pageContent(float x, float y, float width);
-    float introControls(int index, float x, float y, float width);
     float preview(int index, float x, float y, float width);
-    float codeBlock(std::string_view code, int index, float x, float y, float width);
     void navigation(float progress, bool mobile);
     void toolbar(float column, float width, float scroll);
     void drawDemo(int index, Rect stage);
@@ -131,15 +146,22 @@ private:
     int overlayDemo = -1;
     Rect trigger{};
     Rect navPanel{};
-    Spring sidebarAmount{1}, opening;
+    Tween sidebarAmount{1}, titleShown;
+    Spring opening;
     std::vector<std::string_view> copyBlocks;
+    int copiedBlock = -1;
+    double copiedUntil = 0;
+    float hoverX = -1, hoverY = -1;
+    std::unordered_map<std::string, float> widths;
     double now = 0;
     double lastTime = -1;
     bool initialized = false;
 };
 
 struct Palette {
-    Color background, foreground, muted, line, subtle, glass, clear, edge, fill, track, selected;
+    Color background, foreground, muted, line, subtle, glass, clear, edge, fill, track, selected, code;
+    // Glisse's own --lg-* colours, which its controls take, as against the site's.
+    Color text, quiet, placeholder, field, fieldEdge, within, highlight, selection, sidebar, sidebarField;
 };
 
 Palette palette(bool dark);

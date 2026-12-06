@@ -9,10 +9,14 @@ Palette palette(bool dark) {
     return dark
         ? Palette{rgb(0x0a0a0a), rgb(0xfafafa), rgb(0xa1a1a6), rgb(0x232326), rgb(0x141416),
                   rgb(0x282828, .62f), rgb(0xffffff, .12f), rgb(0xffffff, .12f),
-                  rgb(0x0091ff), rgb(0xebebf5, .3f), rgb(0xffffff, .145f)}
+                  rgb(0x0091ff), rgb(0xebebf5, .3f), rgb(0xffffff, .145f), rgb(0x111113),
+                  rgb(0xffffff), rgb(0xebebf5, .6f), rgb(0xffffff, .66f), rgb(0x6e6e6e, .35f), rgb(0, .2f),
+                  rgb(0xffffff, .09f), rgb(0xebebf5, .13f), rgb(0xffffff, .145f), rgb(0x2f2e2d, .62f), rgb(0x282828, .62f)}
         : Palette{rgb(0xffffff), rgb(0x0a0a0a), rgb(0x6b6b70), rgb(0xe7e7ea), rgb(0xf6f6f7),
                   rgb(0xffffff, .55f), rgb(0xffffff, .36f), rgb(0x000000, .105f),
-                  rgb(0x0088ff), rgb(0x787880, .28f), rgb(0, .08f)};
+                  rgb(0x0088ff), rgb(0x787880, .28f), rgb(0, .08f), rgb(0xf6f6f7),
+                  rgb(0, .88f), rgb(0x3c3c43, .6f), rgb(0, .5f), rgb(0xfcfcfc, .5f), rgb(0, .06f),
+                  rgb(0, .06f), rgb(0x3c3c43, .09f), rgb(0, .1f), rgb(0xecebea, .6f), rgb(0xefeeed, .6f)};
 }
 
 bool Showcase::isHeld(Action action, int demo, int item) const {
@@ -122,29 +126,36 @@ void Showcase::icon(std::string_view kind, Rect box, Color color, float thicknes
     }
 }
 
-void Showcase::input(Rect box, std::string_view label, std::string_view value, int demo, int item, bool magnifier) {
+void Showcase::input(Rect box, std::string_view label, std::string_view value, int demo, int item, bool magnifier,
+                     std::optional<Color> tint) {
+    // .lg-input: a field of glass, 14px in from its ends, a 16px icon 10px before its 14px text.
     const auto p = palette(inStage);
     const Action action = demo < 0 ? Action::Search : Action::Edit;
     const bool writing = editor && editor->action == action && editor->demo == demo && editor->item == item;
-    paint.glass(box, box.h / 2, p.glass, 3, 6, 1, .5f, 1, .32f);
-    paint.outline(box, box.h / 2, writing ? 1.3f : .7f, writing ? p.fill : p.edge);
-    if (magnifier) icon("search", {box.x + 10, box.cy() - 8, 16, 16}, p.muted);
-    const float x = box.x + (magnifier ? 30 : 13);
-    const auto clipped = paint.clip({x, box.y, box.right() - x - 24, box.h});
-    const float baseline = box.cy() + 4.5f;
-    paint.text(value.empty() ? label : value, x, baseline, 13, value.empty() ? p.muted : p.foreground);
+    paint.glass(box, box.h / 2, tint.value_or(p.field), 3, 6, 1, .5f, 1, inStage ? .27f : .5f, 1.95f, 1, 0, 2, 1, RimLight::Along);
+    paint.outline(box.inset(-.5f, -.5f), box.h / 2 + .5f, writing ? 1.3f : .5f, writing ? p.fill : p.fieldEdge);
+    if (magnifier) icon("search", {box.x + 14, box.cy() - 8, 16, 16}, p.placeholder.alpha(p.placeholder.a * (inStage ? .65f : .75f)));
+    const float x = box.x + 14 + (magnifier ? 26 : 0);
+    const bool key = demo < 0 && !writing && value.empty();
+    const auto clipped = paint.clip({x, box.y, box.right() - x - (key ? 34 : 14), box.h});
+    const float baseline = cssBaseline(box.y + (box.h - 17.5f) / 2, 14, 17.5f);
+    paint.text(value.empty() ? label : value, x, baseline, 14, value.empty() ? p.placeholder : p.text);
     if (writing && (reduced || int(now * 2) % 2 == 0)) {
-        const float caret = x + (value.empty() ? 0 : paint.measure(value, 13));
-        paint.line(caret, box.cy() - 7, caret, box.cy() + 7, 1, p.fill);
+        const float caret = x + (value.empty() ? 0 : width(value, 14));
+        paint.line(caret, box.cy() - 8, caret, box.cy() + 8, 1, p.fill);
     }
     paint.restore(clipped);
     hit(action, demo, item, box, label);
     if (!value.empty() && magnifier) {
         Rect clear{box.right() - 28, box.y + 3, 25, box.h - 6};
-        icon("×", clear.inset(5, 4), p.muted);
+        icon("×", clear.inset(5, 4), p.placeholder);
         hit(Action::Clear, demo, item, clear, "Clear search");
-    } else if (demo < 0 && !writing) {
-        paint.center("/", {box.right() - 28, box.y, 22, box.h}, 13, p.muted, Monospace);
+    } else if (key) {
+        // .lg-input-trailing kbd: a 20px key, 10px in from the field's end.
+        const Rect cap{box.right() - 30, box.cy() - 10, 20, 20};
+        paint.fill(cap, 6, p.within);
+        paint.outline(cap, 6, .5f, p.quiet.alpha(p.quiet.a * .3f));
+        paint.center("/", cap, 12, p.quiet, Monospace);
     }
 }
 

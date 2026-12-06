@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
-const nativePages = JSON.parse(await readFile(resolve(repo, "native/assets/showcase.json"), "utf8"));
+const nativePages = JSON.parse(await readFile(resolve(repo, "native/assets/showcase.json"), "utf8")).pages;
 const editions = {
   React: resolve(repo, "site/dist"),
   Vue: resolve(repo, "vue/example/dist"),
