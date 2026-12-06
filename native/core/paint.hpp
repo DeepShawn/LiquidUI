@@ -49,6 +49,8 @@ public:
     void begin(int pixelWidth, int pixelHeight, float displayScale, Color color);
     Rect clip(Rect rect);
     Rect bounds() const { return {0, 0, static_cast<float>(width) / scale, static_cast<float>(height) / scale}; }
+    // Device pixels to a CSS pixel.
+    float pixelScale() const { return scale; }
     Rect clipping() const { return limit; }
     void restore(Rect rect) { limit = rect; }
     const std::uint32_t* pixels() const { return buffer.data(); }

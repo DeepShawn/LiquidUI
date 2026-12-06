@@ -145,8 +145,19 @@ void Showcase::appDemo(Demo& state, int index, Rect stage) {
     const float header = finder ? 54 : 102;
     // Offcanvas, the panel slides out to the left; as icons, it narrows to 50.
     const float panelWidth = finder ? 50 + (sideWidth - 50) * amount : sideWidth;
-    const Rect panel{stage.x + 8 - (finder ? 0 : (sideWidth + 8) * (1 - amount)), stage.y + 8, panelWidth, stage.h - 16};
-    const float mainX = finder ? panel.right() : stage.x + (8 + sideWidth) * amount;
+    const Rect panel{stage.x + 8 - (finder ? 0 : (sideWidth + 9) * (1 - amount)), stage.y + 8, panelWidth, stage.h - 16};
+    // Down to its icons (Finder's, collapsed): rows go to the width of their icons with the panel's
+    // timing, their labels cut off by them; counts are put away at once; the headings keep their line
+    // and fade (opacity 200ms ease).
+    const bool rail = finder && state.open.target == 0;
+    auto& headings = transitions.try_emplace((static_cast<long long>(index) << 8) | 1, rail ? 0 : 1).first->second;
+    if (finder) {
+        headings.to(rail ? 0 : 1, now, reduced ? 0 : .2, ease);
+        moving |= headings.step(now);
+    }
+    // The content keeps clear of the panel with a border, which is drawn on whole device pixels.
+    const float edge = std::floor((finder ? panel.right() - stage.x : (8 + sideWidth) * amount) * paint.pixelScale()) / paint.pixelScale();
+    const float mainX = stage.x + edge;
     const Rect main{mainX, stage.y, stage.right() - mainX, stage.h};
 
     // Lines as text-wrap: pretty breaks them (.page p): each as far as it goes, and a last line of
@@ -288,7 +299,8 @@ void Showcase::appDemo(Demo& state, int index, Rect stage) {
     paint.restore(mainClip);
 
     // ---- The toolbar over it: 16px in, past the trigger's room once the panel's away.
-    const float barLeft = main.x + 16 + (finder ? 0 : 44 * (1 - amount));
+    // --lg-sidebar-trigger-room: whatever of the trigger's 44px the content's edge no longer covers.
+    const float barLeft = main.x + 16 + (finder ? 0 : std::max(0.f, 44 - edge));
     const auto groupGlass = night ? rgb(0x595755, .62f) : rgb(0xe6e6e6, .6f);
     const auto title = [&](std::string_view name, std::string_view subtitle, float x) {
         if (subtitle.empty()) paint.text(name, x + 4, cssBaseline(stage.y + 25, 15, 18), 15, fg, Bold);
@@ -347,10 +359,10 @@ void Showcase::appDemo(Demo& state, int index, Rect stage) {
         const Rect list{panel.x + (finder ? 8 + 2 * amount : 10), panel.y, finder ? panel.w - 16 - 4 * amount : panel.w - 20, panel.h - foot};
         float y = panel.y + header - state.scrolls[0];
         const auto selection = messages ? p.fill : p.selected;
-        const auto rowText = p.text.alpha(p.text.a * (finder ? amount : 1));
+        const auto rowText = p.text;
         int item = 0;
         const auto row = [&](float rowY, float h, float round) {
-            const Rect at{list.x, rowY, list.w, h};
+            const Rect at{list.x, rowY, finder ? 34 + (list.w - 34) * amount : list.w, h};
             if (item == state.selection) paint.fill(at, round, selection);
             else if (!touching && at.contains(hoverX, hoverY) && panel.contains(hoverX, hoverY)) paint.fill(at, round, p.highlight);
             return at;
@@ -407,7 +419,7 @@ void Showcase::appDemo(Demo& state, int index, Rect stage) {
                 if (g) y += 14;
                 if (!groups[g].title.empty()) {
                     paint.text(groups[g].title, list.x + 8, cssBaseline(y + (24 - 13.75f) / 2, 11, 13.75f), 11,
-                               p.quiet.alpha(p.quiet.a * (finder ? amount : 1)), Bold);
+                               p.quiet.alpha(p.quiet.a * (finder ? float(headings.value) : 1)), Bold);
                     if (music && g == 2) {
                         // SidebarGroupAction: a 22px button, a 14px plus in --lg-muted.
                         paint.path("M9 4v10M4 9h10", {list.right() - 22, y + 5, 14, 14}, 18, 1.5f, p.quiet);
@@ -421,11 +433,15 @@ void Showcase::appDemo(Demo& state, int index, Rect stage) {
                     paint.path(entry.icon, {at.x + 8, at.y + 6, 18, 18}, 18, 1.5f, p.fill);
                     const bool disclosure = music && entry.label == "Focus";
                     const float room = at.w - 34 - 8 - (disclosure ? 22 : 0);
-                    if (!finder || amount > 0) paint.text(fitted(entry.label, std::max(0.f, room), 13, Medium), at.x + 34,
-                                                          cssBaseline(at.y + 6.875f, 13, 16.25f), 13, rowText, Medium);
-                    if (entry.badge) {
+                    {
+                        const auto cut = paint.clip(at);
+                        paint.text(fitted(entry.label, std::max(0.f, room), 13, Medium), at.x + 34, cssBaseline(at.y + 6.875f, 13, 16.25f), 13,
+                                   rowText, Medium);
+                        paint.restore(cut);
+                    }
+                    if (entry.badge && !rail) {
                         const auto count = std::to_string(entry.badge);
-                        paint.text(count, at.right() - 10 - paint.measure(count, 12), cssBaseline(at.y + 7.5f, 12, 15), 12, p.quiet);
+                        paint.text(count, list.right() - 10 - paint.measure(count, 12), cssBaseline(at.y + 7.5f, 12, 15), 12, p.quiet);
                     }
                     if (disclosure) paint.path("m3.5 1.5 3.5 3.5-3.5 3.5", {at.right() - 20, at.y + 10, 10, 10}, 10, 1.7f, p.quiet);
                     hit(Action::Segment, index, item, at, entry.label);
@@ -460,10 +476,12 @@ void Showcase::appDemo(Demo& state, int index, Rect stage) {
     }
 
     // The trigger: in the panel's header while it's out, at the window's corner once it's away.
-    const float openX = panel.right() - 44, closedX = finder ? stage.x + 15 : stage.x + 16;
-    const Rect trigger{finder ? std::lerp(closedX, stage.x + 8 + sideWidth - 44, amount) : std::lerp(closedX, stage.x + 8 + sideWidth - 44, amount),
-                       stage.y + 16, 36, 36};
-    (void)openX;
+    // .lg-sidebar-bar: offcanvas, it rides the panel's corner as that slides away and stops at the
+    // content's (16); down to icons, it eases to the middle of the rail.
+    const float gone = 1 - amount;
+    const float triggerX = finder ? std::lerp(stage.x + 15, stage.x + 8 + sideWidth - 44, amount)
+                                  : stage.x + std::max(16.f, 8 + sideWidth - 44 - gone * (sideWidth + 9));
+    const Rect trigger{triggerX, stage.y + 16, 36, 36};
     const Rect drawn = pressedBox(trigger, index, Action::Option, 10, 10);
     const auto over = night ? rgb(0x595755, .62f) : rgb(0xfafafa, .6f);
     paint.glass(drawn, 18, mix(p.field, over, finder ? 1 : amount), 3, 6, 1, .5f, 1, night ? .27f : .5f, 1.95f, 1, 0, 2, 1,
