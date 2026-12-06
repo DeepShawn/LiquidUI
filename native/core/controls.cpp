@@ -171,13 +171,14 @@ void Showcase::icon(std::string_view kind, Rect box, Color color, float thicknes
 }
 
 void Showcase::input(Rect box, std::string_view label, std::string_view value, int demo, int item, bool magnifier,
-                     std::optional<Color> tint) {
+                     std::optional<Color> tint, float shine, std::optional<Color> edge) {
     // .lg-input: a field of glass, 14px in from its ends, a 16px icon 10px before its 14px text.
     const auto p = palette(inStage);
     const Action action = demo < 0 ? Action::Search : Action::Edit;
     const bool writing = editor && editor->action == action && editor->demo == demo && editor->item == item;
-    paint.glass(box, box.h / 2, tint.value_or(p.field), 3, 6, 1, .5f, 1, inStage ? .27f : .5f, 1.95f, 1, 0, 2, 1, RimLight::Along);
-    paint.outline(box.inset(-.5f, -.5f), box.h / 2 + .5f, writing ? 1.3f : .5f, writing ? p.fill : p.fieldEdge);
+    paint.glass(box, box.h / 2, tint.value_or(p.field), 3, 6, 1, .5f, 1, shine >= 0 ? shine : inStage ? .27f : .5f, 1.95f, 1, 0, 2, 1,
+                RimLight::Along);
+    paint.outline(box.inset(-.5f, -.5f), box.h / 2 + .5f, writing ? 1.3f : .5f, writing ? p.fill : edge.value_or(p.fieldEdge));
     if (magnifier) icon("search", {box.x + 14, box.cy() - 8, 16, 16}, p.placeholder.alpha(p.placeholder.a * (inStage ? .65f : .75f)));
     const float x = box.x + 14 + (magnifier ? 26 : 0);
     if (demo < 0) {
@@ -334,13 +335,14 @@ Rect Showcase::pressedBox(Rect box, int demo, Action action, int first, int last
 // 18-unit icon stroked 1.6 (round); one that's on (aria-pressed) or pressed takes --lg-selection,
 // one under a mouse --lg-hover over it, one disabled 35% opacity. The group takes the press whole.
 void Showcase::toolbarGroup(Rect group, int demo, int first, const std::vector<std::string_view>& icons,
-                            int onItem, int disabledItem) {
+                            int onItem, int disabledItem, std::optional<Color> tint, std::optional<Color> color, float stroke) {
     const auto p = palette(inStage);
     const int last = first + static_cast<int>(icons.size()) - 1;
     const Rect draw = pressedBox(group, demo, Action::Press, first, last);
-    paint.glass(draw, draw.h / 2, p.field, 3, 6, 1, .5f, 1, inStage ? .27f : .5f, 1.95f, 1, 0, 2, 1, RimLight::Along);
+    paint.glass(draw, draw.h / 2, tint.value_or(p.field), 3, 6, 1, .5f, 1, inStage ? .27f : .5f, 1.95f, 1, 0, 2, 1, RimLight::Along);
     paint.outline(draw.inset(-.5f, -.5f), draw.h / 2 + .5f, .5f, p.fieldEdge);
     const float k = draw.w / group.w;
+    const auto text = color.value_or(p.text);
     for (int i = 0; i < static_cast<int>(icons.size()); ++i) {
         const int item = first + i;
         // A button alone on its glass is the glass, edge to edge.
@@ -352,8 +354,10 @@ void Showcase::toolbarGroup(Rect group, int demo, int first, const std::vector<s
         const float round = shown.h / 2;
         if (item == onItem || held) paint.fill(shown, round, p.selection);
         if (!disabled && !touching && at.contains(hoverX, hoverY)) paint.fill(shown, round, inStage ? rgb(0xffffff, .1f) : rgb(0, .05f));
-        const auto ink = p.text.alpha(p.text.a * (disabled ? .35f : 1));
-        paint.path(icons[i], {shown.cx() - 9 * k, shown.cy() - 9 * k, 18 * k, 18 * k}, 18, 1.6f, ink);
+        const auto ink = text.alpha(text.a * (disabled ? .35f : 1));
+        // An icon written "*..." is filled, as the Menu's ellipsis is.
+        const bool filled = !icons[i].empty() && icons[i][0] == '*';
+        paint.path(filled ? icons[i].substr(1) : icons[i], {shown.cx() - 9 * k, shown.cy() - 9 * k, 18 * k, 18 * k}, 18, stroke, ink, filled);
         if (!disabled) {
             Hit button{at, Action::Press, demo, item, std::string(icons[i])};
             button.pressArea = group;

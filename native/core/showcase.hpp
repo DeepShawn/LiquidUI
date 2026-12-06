@@ -49,6 +49,10 @@ struct Demo {
     int selection = 0;
     // A pop-up button's choice, and the window example's radio and sidebar page.
     int choice = 0, radio = 1, page = 0;
+    // A sidebar example's sidebar, open (1) or away, on the sidebar's own timing; and what its
+    // scroll areas have scrolled (sidebar, main), and how far they can.
+    Tween open{1};
+    float scrolls[2]{}, scrollLimits[2]{};
     int count = 3;
     int panel = 0;
     float lensX = 0;
@@ -102,7 +106,7 @@ private:
                 std::string_view leading = {});
     void icon(std::string_view name, Rect bounds, Color color, float thickness = 1.5f);
     void input(Rect r, std::string_view label, std::string_view value, int demo, int item = 0, bool search = false,
-               std::optional<Color> tint = std::nullopt);
+               std::optional<Color> tint = std::nullopt, float shine = -1, std::optional<Color> edge = std::nullopt);
     void switchControl(Rect r, int demo, int item, std::string_view label, bool checked);
     void slider(Rect r, int demo, int item, std::string_view label, float min, float max, float step);
     void segments(Rect r, int demo, Action action, int selected, const std::vector<std::string_view>& choices, bool icons = false);
@@ -112,7 +116,8 @@ private:
     // `box` as a press on one of items [first, last] of `action` has grown and pulled it.
     Rect pressedBox(Rect box, int demo, Action action, int first, int last) const;
     void toolbarGroup(Rect group, int demo, int first, const std::vector<std::string_view>& icons,
-                      int pressedItem = -1, int disabledItem = -1);
+                      int pressedItem = -1, int disabledItem = -1, std::optional<Color> tint = std::nullopt,
+                      std::optional<Color> ink = std::nullopt, float stroke = 1.6f);
     void spinner(Rect r, std::optional<Color> color = std::nullopt, float opacity = 1);
     void progress(Rect r, float value);
     void fieldChevron(Rect r, int demo, std::string_view label, std::string_view value);
@@ -127,7 +132,7 @@ private:
     float width(std::string_view value, float size, Face face = Regular, float tracking = 0);
     std::vector<Word> words(const Span* spans, int count, float size, Face face);
     float richText(const Span* spans, int count, Rect box, float size, float lineHeight, Color color,
-                   Face face, bool draw, float* widest = nullptr);
+                   Face face, bool draw, float* widest = nullptr, bool pretty = true);
     void contentWidths(const Span* spans, int count, float size, Face face, float& least, float& most);
     float code(const Line* lines, int count, std::string_view source, int demo, int item, Rect box, bool framed);
     float settings(int index, float x, float y, float width);
@@ -141,6 +146,8 @@ private:
     struct SideGroup { std::string_view title; std::vector<SideRow> rows; };
     float sidebarRows(Rect column, float y, int demo, int first, int chosen, const std::vector<SideGroup>& groups, bool labels);
     void windowDemo(Demo& state, int index, Rect stage);
+    void appDemo(Demo& state, int index, Rect stage);
+    std::string fitted(std::string_view text, float width, float size, Face face = Regular);
     void popup();
     void listPopup(Demo& demo, float openness);
     void modal(Demo& demo, float openness);

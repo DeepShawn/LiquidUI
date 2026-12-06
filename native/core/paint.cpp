@@ -345,6 +345,32 @@ void Paint::fill(Rect rect, float radius, Color color) {
     }
 }
 
+void Paint::gradient(Rect rect, float radius, float degrees, const std::vector<std::pair<Color, float>>& stops) {
+    if (rect.w <= 0 || rect.h <= 0 || stops.empty()) return;
+    radius = std::clamp(radius, 0.f, std::min(rect.w, rect.h) / 2);
+    const float angle = degrees * 3.14159265f / 180;
+    const float dx = std::sin(angle), dy = -std::cos(angle);
+    const float length = std::abs(rect.w * dx) + std::abs(rect.h * dy);
+    const auto area = pixelRect(rect, limit, scale, width, height);
+    for (int py = area.top; py < area.bottom; ++py) {
+        const float y = (py + 0.5f) / scale;
+        for (int px = area.left; px < area.right; ++px) {
+            const float x = (px + 0.5f) / scale;
+            const float t = ((x - rect.cx()) * dx + (y - rect.cy()) * dy) / length + .5f;
+            Color color = stops.front().first;
+            if (t >= stops.back().second) color = stops.back().first;
+            else for (size_t i = 1; i < stops.size(); ++i) {
+                if (t <= stops[i].second) {
+                    const float span = stops[i].second - stops[i - 1].second;
+                    color = mix(stops[i - 1].first, stops[i].first, span <= 0 ? 1 : unit((t - stops[i - 1].second) / span));
+                    break;
+                }
+            }
+            blend(px, py, color, unit(0.5f - edge(rect, radius, x, y) * scale));
+        }
+    }
+}
+
 void Paint::outline(Rect rect, float radius, float thickness, Color color) {
     if (rect.w <= 0 || rect.h <= 0) return;
     radius = std::clamp(radius, 0.f, std::min(rect.w, rect.h) / 2);

@@ -26,7 +26,8 @@ add_custom_command(
   VERBATIM
 )
 add_library(liquidui_core STATIC
-  core/showcase.cpp core/document.cpp core/controls.cpp core/demos.cpp core/paint.cpp "${asset_source}"
+  core/showcase.cpp core/document.cpp
+    core/apps.cpp core/controls.cpp core/demos.cpp core/paint.cpp "${asset_source}"
 )
 set_target_properties(liquidui_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(liquidui_core PUBLIC core)

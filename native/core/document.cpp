@@ -96,11 +96,14 @@ std::vector<Showcase::Word> Showcase::words(const Span* spans, int count, float 
     return out;
 }
 
-float Showcase::richText(const Span* spans, int count, Rect box, float size, float lineHeight, Color color,
-                         Face face, bool draw, float* widest) {
-    const auto p = palette(dark());
-    auto list = words(spans, count, size, face);
-    float y = box.y, longest = 0;
+namespace {
+
+// Where a run of words breaks into lines within `room`: each line as far as it goes, and then, as
+// text-wrap: pretty has Chromium do (.page p), a last line of one word alone mended: the last four
+// lines broken again as evenly as they go with more than that word on the last.
+template <class Item>
+std::vector<std::pair<size_t, size_t>> breakLines(const std::vector<Item>& list, float room, bool pretty) {
+    std::vector<std::pair<size_t, size_t>> lines;
     size_t at = 0;
     while (at < list.size()) {
         while (at < list.size() && list[at].space) ++at;
@@ -108,11 +111,57 @@ float Showcase::richText(const Span* spans, int count, Rect box, float size, flo
         size_t end = at;
         float used = 0;
         while (end < list.size()) {
-            float next = used + list[end].width;
-            if (!list[end].space && next > box.w + .01f && end > at) break;
+            const float next = used + list[end].width;
+            if (!list[end].space && next > room + .01f && end > at) break;
             used = next;
             ++end;
         }
+        lines.push_back({at, end});
+        at = end;
+    }
+    const auto words = [&](size_t from, size_t to) {
+        int count = 0;
+        for (size_t i = from; i < to; ++i) count += !list[i].space && (i == from || list[i - 1].space);
+        return count;
+    };
+    if (!pretty || lines.size() < 2 || words(lines.back().first, lines.back().second) != 1) return lines;
+    const size_t first = lines.size() > 4 ? lines.size() - 4 : 0, base = lines[first].first, n = list.size();
+    std::vector<double> best(n + 1, 1e30);
+    std::vector<size_t> from(n + 1, n + 1);
+    best[base] = 0;
+    const auto width = [&](size_t s, size_t e) {
+        float w = 0;
+        size_t last = e;
+        while (last > s && list[last - 1].space) --last;
+        for (size_t i = s; i < last; ++i) w += list[i].width;
+        return w;
+    };
+    for (size_t e = base + 1; e <= n; ++e) {
+        if (e < n && (list[e].space || !list[e - 1].space)) continue;
+        for (size_t s = e; s-- > base;) {
+            if (best[s] >= 1e30 || list[s].space || (s > base && !list[s - 1].space)) continue;
+            const float w = width(s, e);
+            if (w > room + .01f && words(s, e) > 1) break;
+            const double cost = e == n ? (words(s, e) == 1 ? 1e12 : 0) : double(room - w) * (room - w);
+            if (best[s] + cost < best[e]) best[e] = best[s] + cost, from[e] = s;
+        }
+    }
+    if (from[n] > n) return lines;
+    std::vector<std::pair<size_t, size_t>> tail;
+    for (size_t e = n; e > base; e = from[e]) tail.insert(tail.begin(), {from[e], e});
+    lines.resize(first);
+    lines.insert(lines.end(), tail.begin(), tail.end());
+    return lines;
+}
+
+}
+
+float Showcase::richText(const Span* spans, int count, Rect box, float size, float lineHeight, Color color,
+                         Face face, bool draw, float* widest, bool pretty) {
+    const auto p = palette(dark());
+    auto list = words(spans, count, size, face);
+    float y = box.y, longest = 0;
+    for (const auto& [at, end] : breakLines(list, box.w, pretty)) {
         size_t last = end;
         while (last > at && list[last - 1].space) --last;
         float lineWidth = 0;
@@ -160,7 +209,6 @@ float Showcase::richText(const Span* spans, int count, Rect box, float size, flo
             }
         }
         y += lineHeight;
-        at = end;
     }
     if (widest) *widest = longest;
     return y - box.y;
@@ -297,7 +345,7 @@ float Showcase::table(const Section& block, float x, float y, float width) {
         float tallest = 0;
         for (int c = 0; c < columns; ++c) {
             const auto& item = cell(r + 1, c);
-            float h = item.count ? richText(item.spans, item.count, {0, 0, widths[c] - 28, 0}, 14, 23.1f, p.foreground, Regular, false) : 0;
+            float h = item.count ? richText(item.spans, item.count, {0, 0, widths[c] - 28, 0}, 14, 23.1f, p.foreground, Regular, false, nullptr, false) : 0;
             if (item.noteCount) h += 3 + richText(item.note, item.noteCount, {0, 0, widths[c] - 28, 0}, 13.5f, 22.275f, p.muted, Regular, false);
             tallest = std::max(tallest, h);
         }
@@ -326,7 +374,7 @@ float Showcase::table(const Section& block, float x, float y, float width) {
                 // The type column's code is muted, without a pill.
                 std::vector<Span> styled(item.spans, item.spans + item.count);
                 if (props && c == 1) for (auto& span : styled) if (span.style & InlineCode) span.style |= InlineBare;
-                h = richText(styled.data(), item.count, content, 14, 23.1f, p.foreground, Regular, true);
+                h = richText(styled.data(), item.count, content, 14, 23.1f, p.foreground, Regular, true, nullptr, false);
             }
             if (item.noteCount) {
                 richText(item.note, item.noteCount, {content.x, content.y + h + 3, content.w, 0}, 13.5f, 22.275f, p.muted, Regular, true);

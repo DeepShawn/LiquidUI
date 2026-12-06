@@ -59,6 +59,8 @@ public:
     void text(std::string_view value, float x, float baseline, float size, Color color, Face face = Regular, float tracking = 0);
     void center(std::string_view value, Rect rect, float size, Color color, Face face = Regular);
     void fill(Rect rect, float radius, Color color);
+    // CSS linear-gradient(angle, stops): degrees clockwise from "to top", stops at their places 0..1.
+    void gradient(Rect rect, float radius, float degrees, const std::vector<std::pair<Color, float>>& stops);
     void outline(Rect rect, float radius, float thickness, Color color);
     void outside(Rect rect, float radius, Color background);
     void shadow(Rect rect, float radius, float blur, Color color);

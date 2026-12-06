@@ -66,6 +66,8 @@ Demo::Demo(const Example* example) : spec(example), scene(example->scene) {
     }
     if (id == "radio-group") selection = 2;
     if (id == "window") check[1] = true;
+    if (id == "sidebar-icon") { open.to(0, 0, 0, ease, true); selection = 1; values[5] = 1; }
+    if (id == "sidebar-scroll") selection = 1;
     if (id == "glass-lens" || id == "lens") values[0] = 150;
     if (id == "corners") values[0] = 1;
     if (id == "input-trailing") { fields[0] = "240"; fields[1] = "Kelvin"; }
@@ -356,54 +358,9 @@ void Showcase::drawDemo(int index, Rect stage) {
     // End example
     // Example: sidebar, sidebar-icon, sidebar-rows, sidebar-scroll
     } else if (id.starts_with("sidebar")) {
-        const bool collapsed = (state.panel % 2 == 1);
-        const bool messages = id == "sidebar-rows", controls = id == "window";
-        const float side = collapsed ? (id == "sidebar-icon" ? 48.f : 0.f) : std::min(222.f, stage.w * .42f);
-        paint.fill(stage, 0, dark() ? rgb(0x2a2a2a) : rgb(0xffffff));
-        const Rect panel{stage.x + 8, stage.y + 8, side - 8, stage.h - 16};
-        const std::string_view title = messages ? "Messages" : controls ? "Library" : id == "sidebar" ? "Music" : "Finder";
-        const std::vector<std::string_view> items = messages
-            ? std::vector<std::string_view>{"Ada Lovelace", "Grace Hopper", "Alan Turing", "Katherine Johnson", "Margaret Hamilton", "Edsger Dijkstra"}
-            : controls ? std::vector<std::string_view>{"Controls", "Sheet", "Dialog", "Favourites", "Recents", "Trash"} : folders;
-        if (side > 0) {
-            paint.glass(panel, 21, p.glass);
-            if (!collapsed) input({panel.x + 9, stage.y + 58, panel.w - 18, 32}, "Search", state.fields[0], index, 0, true);
-            const auto before = paint.clip(panel);
-            const float first = stage.y + (collapsed ? 55 : 111) - (id == "sidebar-scroll" ? previewScroll : 0);
-            for (int i = 0; i < static_cast<int>(items.size()); ++i) {
-                const Rect row{panel.x + 7, first + (messages ? 41.f : 32.f) * i, panel.w - 14, messages ? 37.f : 29.f};
-                if (state.selection == i) paint.fill(row, 8, p.selected);
-                icon(i % 2 ? "library" : "home", {row.x + 6, row.cy() - 8, 16, 16}, p.foreground);
-                if (!collapsed) paint.text(items[i], row.x + 31, row.cy() + 4.5f, 13, p.foreground);
-                hit(Action::Segment, index, i, row, items[i]);
-            }
-            paint.restore(before);
-        }
-        button({stage.x + 15, stage.y + 16, 37, 34}, "☰", Action::Option, index, 10);
-        const float left = stage.x + std::max(side + 20, 60.f);
-        const float width = stage.right() - left - 16;
-        paint.text(title, left, stage.y + 38, 16, p.foreground, Semibold);
-        paint.text(items[std::clamp(state.selection, 0, static_cast<int>(items.size() - 1))], left, stage.y + 83, 22, p.foreground, Semibold);
-        if (controls) {
-            switchControl({left + 75, stage.y + 105, 62.1f, 26}, index, 0, "Switch", state.check[0]);
-            paint.text("Switch", left, stage.y + 123, 14, p.foreground);
-            check({left, stage.y + 153, width, 24}, index, 1, "Checkbox", state.check[1]);
-            button({left, stage.y + 192, 105, 38}, "Show Sheet", Action::Open, index, 1);
-            button({left, stage.y + 244, 105, 38}, "Show Alert", Action::Open, index, 2);
-        } else if (messages) {
-            paint.glass({left, stage.y + 120, width, 68}, 20, p.glass);
-            paint.paragraph("Did the cards arrive? All four boxes.", {left + 9, stage.y + 131, width - 18, 44}, 13, 20, p.foreground);
-            input({left, stage.bottom() - 52, width, 36}, "Message", state.fields[1], index, 1);
-        } else {
-            const float tile = std::max(45.f, std::min(98.f, (width - 12) / 3));
-            for (int i = 0; i < 6; ++i) {
-                const Rect cover{left + (i % 3) * (tile + 6), stage.y + 107 + (tile + 26) * (i / 3), tile, tile};
-                paint.wallpaper(i % 4, cover, 5);
-                paint.text("Album " + std::to_string(i + 1), cover.x, cover.bottom() + 14, 12, p.muted);
-            }
-        }
-    }
+        appDemo(state, index, stage);
     // End example
+    }
 }
 
 // A sidebar's groups as SidebarGroup lays them out: a 24px label (11px, 600) 8px in, rows 30 tall

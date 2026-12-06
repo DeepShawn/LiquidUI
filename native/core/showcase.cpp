@@ -264,7 +264,13 @@ void Showcase::activate(const Hit& hit, float x, float y) {
             dismiss();
             break;
         case Action::Option:
-            if (hit.item == 10) state->panel ^= 1;
+            if (hit.item == 10 && id.starts_with("sidebar")) {
+                // The sidebar comes in over 450 ms and goes over 330, on the library's own curves.
+                const bool opening = state->open.target < .5;
+                static constexpr double opens[] = {0, .066, .203, .356, .497, .617, .714, .789, .847, .89, .922, .945, .962, .974, .982, .988, .992, .995, .998, .999, 1};
+                static constexpr double closes[] = {0, .148, .267, .385, .481, .578, .652, .726, .778, .83, .867, .896, .919, .941, .956, .967, .978, .985, .993, 1};
+                state->open.to(opening ? 1 : 0, now, opening ? .45 : .33, opening ? Easing::linear(opens) : Easing::linear(closes), reduced);
+            } else if (hit.item == 10) state->panel ^= 1;
             else if (hit.item == 11) state->panel = std::min(state->panel + 1, 3);
             else if (hit.item == 12 && !sheetLeaving && sheetRestCount > 1) {
                 // The grabber, pressed, takes it to its next height up, and from the tallest back to the lowest.
@@ -309,7 +315,8 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
             demo.pressedItem = pressed->item;
             demo.pressedByTouch = touch;
             demo.lift.to(1, reduced);
-            if (pressed->action == Action::Press || pressed->action == Action::Open || pressed->action == Action::Step) {
+            if (pressed->action == Action::Press || pressed->action == Action::Open || pressed->action == Action::Step ||
+                (pressed->action == Action::Option && pressed->item == 10)) {
                 demo.pressX = x;
                 demo.pressY = y;
                 demo.pressBox = pressed->pressArea.w > 0 ? pressed->pressArea : pressed->box;
@@ -370,7 +377,8 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
             return;
         }
         if (pressed && pressed->demo >= 0 && !scrollGesture && (pressed->action == Action::Press ||
-            pressed->action == Action::Open || pressed->action == Action::Step)) track(demos[pressed->demo], x, y);
+            pressed->action == Action::Open || pressed->action == Action::Step ||
+            (pressed->action == Action::Option && pressed->item == 10))) track(demos[pressed->demo], x, y);
         const float dy = y - previousY, dx = x - touchX;
         const bool horizontal = std::abs(dx) > 6 && std::abs(dx) > std::abs(y - touchY);
         const bool onSegment = pressed && pressed->segmentCount > 0;
@@ -487,7 +495,11 @@ void Showcase::scrollAt(float x, float y, float delta) {
         const auto inside = std::find_if(hits.rbegin(), hits.rend(), [&](const Hit& hit) {
             return hit.action == Action::Scroll && hit.box.contains(x, y);
         });
-        if (inside != hits.rend()) previewScroll = std::clamp(previewScroll + delta, 0.f, 760.f);
+        // A scroll area of a demo's own keeps its own place, as far as it can go.
+        if (inside != hits.rend() && inside->demo >= 0 && inside->upper > 1) {
+            auto& at = demos[inside->demo].scrolls[std::clamp(inside->item, 0, 1)];
+            at = std::clamp(at + delta, 0.f, std::max(0.f, inside->upper - 2));
+        } else if (inside != hits.rend()) previewScroll = std::clamp(previewScroll + delta, 0.f, 760.f);
         else scroll = std::clamp(scroll + delta, 0.f, scrollLimit);
     }
     moving = true;
@@ -836,7 +848,8 @@ void Showcase::draw(int pixelWidth, int pixelHeight, float scale, double time) {
         }
     }
     for (auto& demo : demos) {
-        const bool pressingGlass = demo.pressedAction == Action::Press || demo.pressedAction == Action::Open;
+        const bool pressingGlass = demo.pressedAction == Action::Press || demo.pressedAction == Action::Open ||
+                                  (demo.pressedAction == Action::Option && demo.pressedItem == 10);
         const bool pressingSegment = demo.pressedAction == Action::Segment || demo.pressedAction == Action::Tab;
         const double stiffness = pressingGlass ?
             (demo.pressedByTouch ? (demo.lift.target ? 515 : 250) : (demo.lift.target ? 417.6 : 230)) :
@@ -847,6 +860,7 @@ void Showcase::draw(int pixelWidth, int pixelHeight, float scale, double time) {
         moving |= demo.lift.step(elapsed, stiffness, damping);
         moving |= demo.position.step(elapsed, 1000, 80);
         moving |= demo.spin.step(elapsed, 600, 46);
+        moving |= demo.open.step(now);
         moving |= demo.morphWidth.step(elapsed, 600, 46);
         if (demo.keyHeldUntil > 0) {
             if (now >= demo.keyHeldUntil) {
