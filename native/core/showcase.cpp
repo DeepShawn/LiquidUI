@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <iomanip>
 #include <sstream>
@@ -60,6 +61,7 @@ void Showcase::navigate(int destination, bool remember) {
     demos.clear();
     for (int i = 0; i < pages[page].exampleCount; ++i) demos.emplace_back(pages[page].examples + i);
     copyBlocks.clear();
+    copyShown.clear();
     copiedBlock = -1;
     moving = true;
 }
@@ -79,7 +81,6 @@ void Showcase::setReducedMotion(bool reduce) {
         }
         opening.to(opening.target, true);
         sidebarAmount.to(sidebarAmount.target, now, 0, ease, true);
-        titleShown.to(titleShown.target, now, 0, ease, true);
     }
     moving = true;
 }
@@ -89,12 +90,56 @@ void Showcase::show(Popup kind, int demo, Rect anchor) {
     overlayDemo = demo;
     trigger = anchor;
     previewScroll = 0;
-    opening.to(1, reduced);
+    if (kind == Popup::Sheet) {
+        // It comes up from where it's gone, measured as it's first drawn.
+        sheetAt = 0;
+        sheetMeasured = sheetLeaving = sheetThrown = false;
+        sheetDrag.reset();
+        opening.to(1, true);
+    } else opening.to(1, reduced || kind == Popup::Select);
+    moving = true;
+}
+
+// Settled of its own accord it doesn't overshoot; let go of, it has the drag's
+// speed to spend (px/s) and springs a little past.
+void Showcase::sheetRest(std::optional<double> velocity) {
+    sheetThrown = velocity.has_value();
+    sheetY.to(sheetLeaving ? sheetClosed : sheetRests[sheetAt]);
+    if (velocity) sheetY.velocity = *velocity;
+    moving = true;
+}
+
+// Where a held glass button is pulled, as press.ts has it: grown until its longer
+// side is 6 (mouse) or 15 (touch) pixels bigger, stretched along a drag,
+// squashed across it and pulled after the pointer, rubber-banded.
+void Showcase::track(Demo& demo, float x, float y) {
+    const auto box = demo.pressBox;
+    const float grow = demo.pressedByTouch ? 15 : 6;
+    const float base = 1 + grow / std::max({box.w, box.h, 1.f});
+    const float aspect = box.w / std::max(box.h, 1.f);
+    const float dx = (x - demo.pressX) / aspect, dy = y - demo.pressY;
+    const float length = std::hypot(dx, dy);
+    const bool stretches = !(std::string_view(demo.spec->id) == "press" && demo.pressedItem == 1);
+    float next[4] = {base, base, 0, 0};
+    if (length > 0 && stretches) {
+        const float nx = dx / length, ny = dy / length;
+        const float rubber = 1 - 1 / (1 + length / box.h / (5 * aspect));
+        const float stretch = 1 + (6 / box.h) * rubber * std::abs(std::abs(nx) - std::abs(ny));
+        const bool horizontal = std::abs(nx) > std::abs(ny);
+        next[0] = base * (horizontal ? stretch : 1 / stretch);
+        next[1] = base * (horizontal ? 1 / stretch : stretch);
+        next[2] = nx * 8 * rubber;
+        next[3] = ny * 8 * rubber;
+    }
+    for (int i = 0; i < 4; ++i) demo.press[i].to(next[i]);
     moving = true;
 }
 
 void Showcase::dismiss() {
-    opening.to(0, reduced);
+    if (overlay == Popup::Sheet) {
+        sheetLeaving = true;
+        if (!sheetDrag || !sheetDrag->held) sheetRest();
+    } else opening.to(0, reduced || overlay == Popup::Select);
     editor.reset();
     focus.reset();
     moving = true;
@@ -167,7 +212,7 @@ void Showcase::activate(const Hit& hit, float x, float y) {
             if (state) state->fields[hit.item].clear();
             else search.clear();
             break;
-        case Action::Press: if (id == "spinner-button") state->loadingUntil = now + 1.4; break;
+        case Action::Press: if (id == "spinner-button") state->loadingUntil = now + 2; break;
         case Action::Toggle:
             state->check[hit.item] = !state->check[hit.item];
             if (hit.item == 0) state->position.to(state->check[0] ? 1 : 0, reduced);
@@ -210,7 +255,11 @@ void Showcase::activate(const Hit& hit, float x, float y) {
         case Action::Option:
             if (hit.item == 10) state->panel ^= 1;
             else if (hit.item == 11) state->panel = std::min(state->panel + 1, 3);
-            else if (hit.item == 12 && id == "sheet-snap") state->panel = (state->panel + 1) % 3;
+            else if (hit.item == 12 && !sheetLeaving && sheetRestCount > 1) {
+                // The grabber, pressed, takes it to its next height up, and from the tallest back to the lowest.
+                sheetAt = (sheetAt + 1) % sheetRestCount;
+                sheetRest();
+            }
             break;
         case Action::Lens:
         case Action::Scroll:
@@ -236,12 +285,25 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
         repeatedAt = now + .43;
         keyboardFocus = false;
         if (!pressed) editor.reset();
+        sheetDrag.reset();
+        if (pressed && overlay == Popup::Sheet && pressed->action == Action::Option &&
+            (pressed->item == 12 || pressed->item == 13)) {
+            // A finger on what scrolls drags the sheet only drawn down from the top of it.
+            const bool scrolls = touch && sheetBody.w > 0 && sheetBody.contains(x, y);
+            sheetDrag = SheetDrag{float(sheetY.value), y, false, scrolls, {}};
+        }
         if (pressed && pressed->demo >= 0) {
             auto& demo = demos[pressed->demo];
             demo.pressedAction = pressed->action;
             demo.pressedItem = pressed->item;
             demo.pressedByTouch = touch;
             demo.lift.to(1, reduced);
+            if (pressed->action == Action::Press || pressed->action == Action::Open) {
+                demo.pressX = x;
+                demo.pressY = y;
+                demo.pressBox = pressed->box;
+                track(demo, x, y);
+            }
             if (pressed->segmentCount > 0) {
                 auto& spring = pressed->action == Action::Tab ? demo.previewPick : demo.pick;
                 spring.to(pressed->item, reduced);
@@ -261,6 +323,38 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
             hoverY = y;
         }
         if (!pressed && !touching) return;
+        if (sheetDrag && !sheetDrag->held && sheetDrag->scrolls && std::abs(y - sheetDrag->start) >= 4 &&
+            !(y > sheetDrag->start && previewScroll <= 0)) sheetDrag.reset();
+        if (sheetDrag) {
+            // A press becomes a drag of the sheet once it has moved 4px, from the edge of that slop.
+            auto& drag = *sheetDrag;
+            const float by = y - drag.start;
+            if (!drag.held && std::abs(by) >= 4) {
+                drag.held = true;
+                drag.start += by > 0 ? 4 : -4;
+                drag.from = float(sheetY.value);
+                sheetY.velocity = 0;
+                sheetLeaving = false;
+            }
+            if (drag.held) {
+                // Past where it can go it follows at a falling share of the drag.
+                const float top = sheetRests[sheetRestCount - 1];
+                float next = drag.from + y - drag.start;
+                if (next < top) {
+                    const float past = top - next;
+                    next = top - (1 - 1 / (past * .55f / sheetRoom + 1)) * sheetRoom;
+                }
+                sheetY.to(next, true);
+                const double at = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+                drag.trail.emplace_back(at, y);
+                if (drag.trail.size() > 6) drag.trail.erase(drag.trail.begin());
+                moving = true;
+            }
+            previousY = y;
+            return;
+        }
+        if (pressed && pressed->demo >= 0 && !scrollGesture &&
+            (pressed->action == Action::Press || pressed->action == Action::Open)) track(demos[pressed->demo], x, y);
         const float dy = y - previousY, dx = x - touchX;
         const bool horizontal = std::abs(dx) > 6 && std::abs(dx) > std::abs(y - touchY);
         const bool onSegment = pressed && pressed->segmentCount > 0;
@@ -284,22 +378,56 @@ void Showcase::pointer(LiquidUIPointer event, float x, float y, bool touch) {
             }
         } else if (touching && (scrollGesture || (std::abs(y - touchY) > 6 && std::abs(y - touchY) >= std::abs(dx)))) {
             scrollGesture = true;
-            if (pressed && pressed->demo >= 0 && pressed->action == Action::Option && pressed->item == 12) {
-                if (std::abs(y - touchY) > 42) {
-                    auto& state = demos[pressed->demo];
-                    if (y > touchY && state.panel == 0) dismiss();
-                    else state.panel = std::clamp(state.panel + (y < touchY ? 1 : -1), 0, 2);
-                    touchY = y;
-                }
-            } else scrollAt(x, touchY, -dy);
+            scrollAt(x, touchY, -dy);
         }
         previousY = y;
         return;
     }
 
+    if (sheetDrag && sheetDrag->held) {
+        // Let go of: a flick (over .4 px/ms in its last tenth of a second) goes to the
+        // next stop the way it was thrown; else to the nearest, or away once a quarter
+        // of the way from its lowest to gone.
+        const auto drag = *sheetDrag;
+        sheetDrag.reset();
+        if (pressed && pressed->demo >= 0) demos[pressed->demo].lift.to(0, reduced);
+        pressed.reset();
+        const double at = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        const std::pair<double, float>* first = nullptr;
+        for (const auto& point : drag.trail) if (at - point.first <= .1) { first = &point; break; }
+        const auto& last = drag.trail.back();
+        const double speed = first && last.first > first->first ? (last.second - first->second) / ((last.first - first->first) * 1000) : 0;
+        const float y = float(sheetY.value);
+        const float low = sheetRests[0];
+        int to = 0;
+        bool away = false;
+        if (std::abs(speed) > .4) {
+            int next = -1;
+            if (speed > 0) { for (int i = 0; i < sheetRestCount; ++i) if (sheetRests[i] > y + 1) next = i; }
+            else { for (int i = 0; i < sheetRestCount; ++i) if (sheetRests[i] < y - 1) { next = i; break; } }
+            if (next >= 0) to = next;
+            else if (speed < 0) to = sheetRestCount - 1;
+            else away = true;
+        } else {
+            for (int i = 0; i < sheetRestCount; ++i)
+                if (std::abs(sheetRests[i] - y) < std::abs(sheetRests[to] - y)) to = i;
+            away = y - low > .25f * (sheetClosed - low);
+        }
+        if (away) {
+            sheetLeaving = true;
+            editor.reset();
+            focus.reset();
+        } else sheetAt = to;
+        sheetRest(speed * 1000);
+        return;
+    }
+    sheetDrag.reset();
     if (pressed) {
         const auto held = *pressed;
-        if (held.demo >= 0) demos[held.demo].lift.to(0, reduced);
+        if (held.demo >= 0) {
+            demos[held.demo].lift.to(0, reduced);
+            for (int i = 0; i < 4; ++i) demos[held.demo].press[i].to(i < 2);
+        }
         if (held.segmentCount > 0) {
             auto& state = demos[held.demo];
             auto& spring = held.action == Action::Tab ? state.previewPick : state.pick;
@@ -419,6 +547,19 @@ bool Showcase::key(LiquidUIKey pressedKey, unsigned modifiers) {
     }
     if (focus && (pressedKey == LUI_ENTER || pressedKey == LUI_SPACE)) {
         const auto current = *focus;
+        // Enter and Space press a button as a pointer does, and the press shows
+        // for at least 120 ms: grown from its middle, then let go.
+        if (current.demo >= 0 && (current.action == Action::Press || current.action == Action::Open)) {
+            auto& demo = demos[current.demo];
+            demo.pressedAction = current.action;
+            demo.pressedItem = current.item;
+            demo.pressedByTouch = false;
+            demo.lift.to(1, reduced);
+            const float grown = 1 + 6 / std::max({current.box.w, current.box.h, 1.f});
+            for (int i = 0; i < 4; ++i) demo.press[i].to(i < 2 ? grown : 0);
+            demo.keyHeldUntil = now + .12;
+            moving = true;
+        }
         activate(current, current.box.cx(), current.box.cy());
         return true;
     }
@@ -688,6 +829,21 @@ void Showcase::draw(int pixelWidth, int pixelHeight, float scale, double time) {
             pressingSegment ? (demo.lift.target ? 44.2 : 47.8) : 80;
         moving |= demo.lift.step(elapsed, stiffness, damping);
         moving |= demo.position.step(elapsed, 1000, 80);
+        moving |= demo.spin.step(elapsed, 600, 46);
+        moving |= demo.morphWidth.step(elapsed, 600, 46);
+        if (demo.keyHeldUntil > 0) {
+            if (now >= demo.keyHeldUntil) {
+                demo.keyHeldUntil = 0;
+                demo.lift.to(0, reduced);
+                for (int i = 0; i < 4; ++i) demo.press[i].to(i < 2);
+            }
+            moving = true;
+        }
+        // press.ts: the feel's press spring while held, its release spring after.
+        const bool held = demo.lift.target > 0;
+        const double pressStiffness = demo.pressedByTouch ? (held ? 515 : 250) : (held ? 417.6 : 230);
+        const double pressDamping = demo.pressedByTouch ? (held ? 27.3 : 11.8) : (held ? 29.2 : 23.7);
+        for (auto& spring : demo.press) moving |= spring.step(elapsed, pressStiffness, pressDamping);
         const bool holdingSegment = pressingSegment && demo.lift.target > 0;
         const bool inPreviewTabs = demo.pressedAction == Action::Tab;
         moving |= demo.pick.step(elapsed, holdingSegment && !inPreviewTabs ? 2500 : 1024, holdingSegment && !inPreviewTabs ? 94 : 58.9);
@@ -700,12 +856,20 @@ void Showcase::draw(int pixelWidth, int pixelHeight, float scale, double time) {
         else moving = true;
     }
     const bool leaving = opening.target == 0;
-    const double opacityStiffness = overlay == Popup::Menu ? 600 : overlay == Popup::Sheet ? 380 :
+    // menu.tsx backs a morphing menu up more slowly than it came down and through its
+    // start (121/15.4), so it's gone at once; context-menu.tsx and dialog.tsx leave at 900/60.
+    const bool morphing = overlay == Popup::Menu && trigger.w > 0;
+    const double opacityStiffness = morphing ? (leaving ? 121 : 600) : overlay == Popup::Menu ? (leaving ? 900 : 600) :
         overlay == Popup::Combo ? 1296 : leaving ? 900 : 520;
-    const double opacityDamping = overlay == Popup::Menu ? 46 : overlay == Popup::Sheet ? 39 :
+    const double opacityDamping = morphing ? (leaving ? 15.4 : 46) : overlay == Popup::Menu ? (leaving ? 60 : 46) :
         overlay == Popup::Combo ? 72 : leaving ? 60 : 42;
-    moving |= opening.step(elapsed, opacityStiffness, opacityDamping);
-    if (opening.value == 0 && opening.target == 0) {
+    if (overlay == Popup::Sheet) {
+        moving |= sheetY.step(elapsed, 380, sheetThrown ? 31 : 39);
+        // Gone once it's out of sight, not when the spring creeps its last fraction of a pixel.
+        if (sheetLeaving && sheetMeasured && sheetY.value >= sheetClosed - 8) opening.to(0, true);
+    } else moving |= opening.step(elapsed, opacityStiffness, opacityDamping);
+    if (opening.value <= 0 && opening.target == 0) {
+        opening.to(0, true);
         overlay = Popup::None;
         overlayDemo = -1;
     }
@@ -726,7 +890,8 @@ void Showcase::draw(int pixelWidth, int pixelHeight, float scale, double time) {
     scrollLimit = std::max(0.f, end + scroll - screen.h);
     scroll = std::min(scroll, scrollLimit);
     // The bar names the page once its heading has gone up under the bar's 60px (180 ms, ease).
-    titleShown.to(start + 36.8f - scroll < headerHeight ? 1 : 0, now, .18, ease, reduced);
+    // Reduced motion keeps the fade and drops the 4px rise.
+    titleShown.to(start + 36.8f - scroll < headerHeight ? 1 : 0, now, .18, ease);
     moving |= titleShown.step(now);
     toolbar(near, column.w, scroll);
     navigation(float(sidebarAmount.value), !wide);

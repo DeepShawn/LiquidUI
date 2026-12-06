@@ -39,15 +39,16 @@ void Showcase::hit(Action action, int demo, int item, Rect box, std::string_view
     add({box, action, demo, item, std::string(label)});
 }
 
-void Showcase::button(Rect box, std::string_view label, Action action, int demo, int item, Variant variant, unsigned tint, bool busy) {
+void Showcase::button(Rect box, std::string_view label, Action action, int demo, int item, Variant variant, unsigned tint, bool busy, float spin) {
     const auto p = palette(inStage);
     Rect draw = box;
-    if (demo >= 0 && !reduced && !(std::string_view(demos[demo].spec->id) == "press" && item == 1)) {
+    if (demo >= 0) {
         const auto& motion = demos[demo];
         if (motion.pressedAction == action && motion.pressedItem == item) {
-            const float grow = motion.pressedByTouch ? 15 : 6;
-            const float scale = 1 + float(motion.lift.value) * grow / std::max(box.w, box.h);
-            draw = box.scaled(scale, scale);
+            const float sx = float(motion.press[0].value), sy = float(motion.press[1].value);
+            draw = box.scaled(sx, sy);
+            draw.x += float(motion.press[2].value);
+            draw.y += float(motion.press[3].value);
         }
     }
     const bool filled = variant != Variant::Glass;
@@ -61,15 +62,22 @@ void Showcase::button(Rect box, std::string_view label, Action action, int demo,
     }
 
     const auto foreground = filled ? rgb(0xffffff) : (tint ? ink : p.foreground);
-    if (busy) {
-        spinner({draw.x + 9, draw.cy() - 8, 16, 16});
-        draw.x += 13;
-        draw.w -= 13;
-    }
-    if (label == "⋯" || label == "+" || label == "×" || label == "☰" || label == "◐") {
+    // As .lg-button: 14px at 40 tall, 13px smaller; the body's weight.
+    const float size = box.h >= 40 ? 14.f : 13.f;
+    if (spin >= 0) {
+        // Its spinner (16px) comes in as spin goes 0 to 1, grown from half its size, and takes up
+        // its room as it comes (margin-inline-end (spin - 1) * 20px) so the label slides over;
+        // the label is laid out from its start, and clipped, while the width is on its way.
+        const float amount = std::clamp(spin, 0.f, 1.f);
+        const float grown = 16 * (.5f + .5f * amount);
+        spinner({draw.x + 20 - grown / 2, draw.cy() - grown / 2, grown, grown}, foreground, amount);
+        const auto guard = paint.clip(draw);
+        paint.text(label, draw.x + 16 + 20 * spin, draw.cy() + size * .34f, size, foreground);
+        paint.restore(guard);
+    } else if (label == "⋯" || label == "+" || label == "×" || label == "☰" || label == "◐") {
         icon(label, {draw.cx() - 9, draw.cy() - 9, 18, 18}, foreground);
     } else {
-        paint.center(label, draw, 13, foreground, Medium);
+        paint.center(label, draw, size, foreground);
     }
     if (!busy) hit(action, demo, item, box, label);
 }
@@ -136,7 +144,11 @@ void Showcase::input(Rect box, std::string_view label, std::string_view value, i
     paint.outline(box.inset(-.5f, -.5f), box.h / 2 + .5f, writing ? 1.3f : .5f, writing ? p.fill : p.fieldEdge);
     if (magnifier) icon("search", {box.x + 14, box.cy() - 8, 16, 16}, p.placeholder.alpha(p.placeholder.a * (inStage ? .65f : .75f)));
     const float x = box.x + 14 + (magnifier ? 26 : 0);
-    const bool key = demo < 0 && !writing && value.empty();
+    if (demo < 0) {
+        searchKey.to(writing ? 0 : 1, now, .15, ease);
+        moving |= searchKey.step(now);
+    }
+    const bool key = demo < 0 && value.empty() && searchKey.value > 0;
     const auto clipped = paint.clip({x, box.y, box.right() - x - (key ? 34 : 14), box.h});
     const float baseline = cssBaseline(box.y + (box.h - 17.5f) / 2, 14, 17.5f);
     paint.text(value.empty() ? label : value, x, baseline, 14, value.empty() ? p.placeholder : p.text);
@@ -153,9 +165,10 @@ void Showcase::input(Rect box, std::string_view label, std::string_view value, i
     } else if (key) {
         // .lg-input-trailing kbd: a 20px key, 10px in from the field's end.
         const Rect cap{box.right() - 30, box.cy() - 10, 20, 20};
-        paint.fill(cap, 6, p.within);
-        paint.outline(cap, 6, .5f, p.quiet.alpha(p.quiet.a * .3f));
-        paint.center("/", cap, 12, p.quiet, Monospace);
+        const float shown = float(searchKey.value);
+        paint.fill(cap, 6, p.within.alpha(p.within.a * shown));
+        paint.outline(cap, 6, .5f, p.quiet.alpha(p.quiet.a * .3f * shown));
+        paint.center("/", cap, 12, p.quiet.alpha(p.quiet.a * shown), Monospace);
     }
 }
 
@@ -260,17 +273,23 @@ void Showcase::check(Rect row, int demo, int item, std::string_view label, bool 
     hit(radio ? Action::Segment : Action::Toggle, demo, item, row, label);
 }
 
-void Showcase::spinner(Rect r) {
-    const auto p = palette(inStage);
-    const int spoke = reduced ? 0 : int(now * 12) % 12;
-    for (int i = 0; i < 12; ++i) {
-        const float angle = i * .5235987756f;
-        const float x = std::sin(angle) * r.w, y = -std::cos(angle) * r.h;
-        const auto opacity = 1 - .78f * ((spoke + 12 - i) % 12) / 11;
-        paint.line(r.cx() + .23f * x, r.cy() + .23f * y, r.cx() + .45f * x, r.cy() + .45f * y,
-                   std::max(1.f, r.w / 12), p.foreground.alpha(opacity));
+// A Mac's spinner, as .lg-spinner: eight spokes (12.5% wide, 30% long, from the rim in),
+// each lit in turn and fading until its turn comes round again, a turn every 0.8 s.
+void Showcase::spinner(Rect r, std::optional<Color> color, float opacity) {
+    const auto ink = color.value_or(palette(inStage).foreground);
+    const float size = r.w, thick = .125f * size;
+    for (int i = 0; i < 8; ++i) {
+        const float angle = i * .7853981634f;
+        const float sx = std::sin(angle), sy = -std::cos(angle);
+        // Keyframes 0% .05, 12.5% .6, 100% .05, each eased; spoke i runs 0.1 s behind the one before.
+        const double phase = std::fmod(now + .8 - .1 * i + 8, .8) / .8;
+        const float lit = phase < .125 ? .05f + .55f * float(ease.at(phase / .125))
+                                       : .6f - .55f * float(ease.at((phase - .125) / .875));
+        const float inner = .2f * size + thick / 2, outer = .5f * size - thick / 2;
+        paint.line(r.cx() + inner * sx, r.cy() + inner * sy, r.cx() + outer * sx, r.cy() + outer * sy,
+                   thick, ink.alpha(ink.a * lit * opacity));
     }
-    moving = moving || !reduced;
+    moving = true;
 }
 
 void Showcase::progress(Rect r, float value) {
@@ -278,12 +297,21 @@ void Showcase::progress(Rect r, float value) {
     paint.fill(r, r.h / 2, p.track);
     if (value >= 0) {
         paint.fill({r.x, r.y, r.w * std::clamp(value, 0.f, 1.f), r.h}, r.h / 2, p.fill);
+    } else if (reduced) {
+        // Reduced motion: the whole rail, its opacity pulsing .35 to 1 and back over 2 s each way.
+        constexpr Easing inOut = Easing::bezier(.42, 0, .58, 1);
+        const double cycle = std::fmod(now, 4.0) / 2;
+        const float pulse = float(inOut.at(cycle <= 1 ? cycle : 2 - cycle));
+        paint.fill(r, r.h / 2, p.fill.alpha(p.fill.a * (.35f + .65f * pulse)));
+        moving = true;
     } else {
-        const float phase = reduced ? .5f : std::fmod(float(now), 1.5f) / 1.5f;
+        // A fill 40% of the rail crossing it from -100% to 250% of its own width every 1.4 s, ease-in-out.
+        constexpr Easing inOut = Easing::bezier(.42, 0, .58, 1);
+        const float phase = float(inOut.at(std::fmod(now, 1.4) / 1.4));
         const auto previous = paint.clip(r);
-        paint.fill({r.x + r.w * (phase * 1.4f - .4f), r.y, r.w * .4f, r.h}, r.h / 2, p.fill);
+        paint.fill({r.x + r.w * .4f * (phase * 3.5f - 1), r.y, r.w * .4f, r.h}, r.h / 2, p.fill);
         paint.restore(previous);
-        moving = moving || !reduced;
+        moving = true;
     }
 }
 

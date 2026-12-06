@@ -53,6 +53,14 @@ struct Demo {
     double loadingUntil = 0;
     std::array<std::string, 8> fields;
     Spring position, lift, pick, previewPick;
+    // A loading button's spinner coming in or going (button.tsx), and its width on the way.
+    Spring spin, morphWidth;
+    bool loading = false;
+    // A pressed glass button's scale across and down and its pull, as press.ts springs them.
+    Spring press[4]{Spring(1), Spring(1), Spring(0), Spring(0)};
+    float pressX = 0, pressY = 0;
+    double keyHeldUntil = 0;
+    Rect pressBox{};
     explicit Demo(const Example* example);
 };
 
@@ -80,12 +88,13 @@ private:
     const Hit* segmentItem(const Hit& segment, int item) const;
     void show(Popup kind, int demo, Rect anchor);
     void dismiss();
+    void track(Demo& demo, float x, float y);
     bool dark() const { return chosenTheme.value_or(systemDark); }
     bool isHeld(Action action, int demo, int item = 0) const;
     float add(Hit hit);
     void hit(Action action, int demo, int item, Rect box, std::string_view label);
     void button(Rect box, std::string_view label, Action action, int demo,
-                int item = 0, Variant variant = Variant::Glass, unsigned tint = 0, bool busy = false);
+                int item = 0, Variant variant = Variant::Glass, unsigned tint = 0, bool busy = false, float spin = -1);
     void icon(std::string_view name, Rect bounds, Color color, float thickness = 1.5f);
     void input(Rect r, std::string_view label, std::string_view value, int demo, int item = 0, bool search = false,
                std::optional<Color> tint = std::nullopt);
@@ -93,7 +102,7 @@ private:
     void slider(Rect r, int demo, int item, std::string_view label, float min, float max, float step);
     void segments(Rect r, int demo, Action action, int selected, const std::vector<std::string_view>& choices, bool icons = false);
     void check(Rect r, int demo, int item, std::string_view label, bool checked, bool radio = false, bool mixed = false);
-    void spinner(Rect r);
+    void spinner(Rect r, std::optional<Color> color = std::nullopt, float opacity = 1);
     void progress(Rect r, float value);
     void fieldChevron(Rect r, int demo, std::string_view label, std::string_view value);
 
@@ -148,7 +157,22 @@ private:
     Rect navPanel{};
     Tween sidebarAmount{1}, titleShown;
     Spring opening;
+    // A sheet, as sheet.tsx moves it: how far down it is from its tallest
+    // (px), the heights it rests at, where it's gone once closed, and a drag.
+    Spring sheetY;
+    float sheetRests[3]{};
+    int sheetRestCount = 1, sheetAt = 0;
+    float sheetClosed = 0, sheetRoom = 1;
+    bool sheetMeasured = false, sheetLeaving = false, sheetThrown = false;
+    Rect sheetBody{};
+    struct SheetDrag { float from, start; bool held, scrolls; std::vector<std::pair<double, float>> trail; };
+    std::optional<SheetDrag> sheetDrag;
+    void sheetRest(std::optional<double> velocity = std::nullopt);
     std::vector<std::string_view> copyBlocks;
+    // Each code block's Copy button fading in and out (opacity .15s, ease), by demo and item.
+    std::unordered_map<long long, Tween> copyShown;
+    // The search field's "/" key, gone (opacity .15s) while the field has the caret.
+    Tween searchKey{1};
     int copiedBlock = -1;
     double copiedUntil = 0;
     float hoverX = -1, hoverY = -1;

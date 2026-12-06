@@ -80,7 +80,7 @@ void Showcase::drawDemo(int index, Rect stage) {
     const float wideControl = std::min(260.f, stage.w - 44);
     const auto center = [&](float w, float h) -> Rect { return {cx - w / 2, cy - h / 2, w, h}; };
     const auto action = [&](std::string_view text, Variant variant = Variant::Glass) {
-        button(center(paint.measure(text, 13, Medium) + 32, 40), text, Action::Open, index, 0, variant);
+        button(center(paint.measure(text, 14) + 32, 40), text, Action::Open, index, 0, variant);
     };
 
     // Example: tab-bar
@@ -105,7 +105,7 @@ void Showcase::drawDemo(int index, Rect stage) {
         std::array<float, 4> widths{};
         float total = 0;
         for (int i = 0; i < 4; ++i) {
-            widths[i] = paint.measure(texts[i], 13, Medium) + 32;
+            widths[i] = paint.measure(texts[i], 14) + 32;
             total += widths[i] + (i == 0 ? 0 : 12);
         }
         const bool wrap = total > stage.w - 36;
@@ -240,7 +240,20 @@ void Showcase::drawDemo(int index, Rect stage) {
     // Example: spinner-button
     } else if (id == "spinner-button") {
         const bool saving = now < state.loadingUntil;
-        button(center(saving ? 105 : 84, 40), "Save", Action::Press, index, 0, Variant::Filled, 0, saving);
+        const std::string_view label = saving ? "Saving…" : "Save";
+        // Its width springs (600/46) from what it held to what it now holds, measured with
+        // the spinner all the way in (12 + 16 + 8 ahead of the label) or out.
+        const float natural = saving ? 12 + 16 + 8 + paint.measure(label, 14) + 16 : paint.measure(label, 14) + 32;
+        if (state.morphWidth.target == 0) state.morphWidth.to(natural, true);
+        if (saving != state.loading) {
+            state.loading = saving;
+            state.spin.to(saving ? 1 : 0);
+            moving = true;
+        }
+        state.morphWidth.to(natural);
+        const bool spinning = saving || state.spin.moving() || state.spin.value > 0;
+        button(center(float(state.morphWidth.value), 40), label, Action::Press, index, 0, Variant::Filled, 0, saving,
+               spinning ? float(state.spin.value) : -1.f);
         moving = moving || saving;
     // End example
     // Example: press
@@ -411,13 +424,19 @@ void Showcase::listPopup(Demo& demo, float openness) {
     const auto card = morph ? menuShape(trigger, target, up, openness, corner, angle) : target.scaled(scale, scale);
     const float surfaceAlpha = morph ? std::min(openness / .08f, 1.f) : openness;
     paint.glass(card, corner, p.glass.alpha(.82f), 9, 12, 1.1f, .8f, 1, .38f, 1.3f, surfaceAlpha, angle);
-    const float rowsAlpha = morph ? std::clamp((openness - .3f) / .4f, 0.f, 1.f) : openness;
+    const bool closing = opening.target == 0;
+    const float rowsAlpha = morph ? std::clamp(closing ? (openness - .55f) / .45f : (openness - .3f) / .4f, 0.f, 1.f) : openness;
     if (morph && openness < .22f) icon("⋯", {card.cx() - 9, card.cy() - 9, 18, 18},
                                        p.foreground.alpha(std::clamp(1 - (openness - .06f) / .16f, 0.f, 1.f)));
     const auto before = paint.clip(card.inset(3, 5));
     const float rowScroll = std::min(previewScroll, std::max(0.f, naturalHeight - height));
+    // As menu.tsx: the items are larger than the glass they're in until it's most of the
+    // card's width, laid out from its top about its middle and clipped to it.
+    const float rows = morph ? std::min(1.f, 1.3f * card.w / w) : scale;
+    const float across = morph ? card.x + (card.w - w * rows) / 2 : card.x;
+    const float downFrom = morph && up ? card.bottom() - height * rows : card.y;
     for (int i = 0; i < static_cast<int>(list.size()); ++i) {
-        const Rect row{card.x + 7, card.y + 8 + 29 * scale * i - rowScroll, card.w - 14, 28 * scale};
+        const Rect row{across + 7 * rows, downFrom + 8 * rows + 29 * rows * i - rowScroll, (w - 14) * rows, 28 * rows};
         if (list[i].empty()) {
             paint.fill({row.x + 3, row.cy(), row.w - 6, 1}, 0, p.foreground.alpha(.15f * rowsAlpha));
             continue;
@@ -426,7 +445,7 @@ void Showcase::listPopup(Demo& demo, float openness) {
         const bool red = list[i] == "Delete" || list[i] == "Move to Trash";
         const auto ink = red ? rgb(0xff4245) : p.foreground;
         if (isHeld(Action::Choose, overlayDemo, i + 1)) paint.fill(row, 7, p.selected);
-        paint.text(list[i], row.x + 10, row.cy() + 4, 13, ink.alpha((enabled ? 1.f : .42f) * rowsAlpha), Medium);
+        paint.text(list[i], row.x + 10 * rows, row.cy() + 4 * rows, 13 * rows, ink.alpha((enabled ? 1.f : .42f) * rowsAlpha), Medium);
         if (enabled && rowsAlpha > .5f && list[i] != "No results") hit(Action::Choose, overlayDemo, i + 1, row, list[i]);
     }
     paint.restore(before);
@@ -441,25 +460,66 @@ void Showcase::modal(Demo& demo, float openness) {
     const bool snap = id == "sheet-snap";
     const auto p = palette(inStage);
     const auto bounds = paint.bounds();
-    paint.fill(bounds, 0, rgb(0, .21f * openness));
+    Rect box;
+    if (sheet) {
+        // As .lg-sheet-panel: in from the window's edges by its gap (20 from 700 wide), at most
+        // 580 wide; full width it spans the bottom edge and hangs a 96px tail below it.
+        const float gap = bounds.w >= 700 ? 20 : 8;
+        const float width = full ? bounds.w : std::min(bounds.w - 2 * gap, 580.f);
+        const float most = full ? bounds.h - 24 : bounds.h - 2 * gap - 18;
+        float heights[3] = {std::min(240.f, most)};
+        sheetRestCount = 1;
+        if (snap) {
+            heights[0] = 148;
+            heights[1] = 355;
+            heights[2] = bounds.h * .95f;
+            sheetRestCount = 3;
+        }
+        float tallest = 0;
+        for (int i = 0; i < sheetRestCount; ++i) tallest = std::max(tallest, std::min(heights[i], most));
+        const float top = bounds.h - (full ? 0 : gap) - tallest;
+        for (int i = 0; i < sheetRestCount; ++i) sheetRests[i] = std::max(0.f, tallest - std::min(heights[i], most));
+        sheetClosed = bounds.h - top + 48;
+        sheetRoom = std::max(1.f, tallest);
+        sheetAt = std::min(sheetAt, sheetRestCount - 1);
+        if (!sheetMeasured) {
+            sheetMeasured = true;
+            sheetY.to(sheetClosed, true);
+            sheetRest();
+        } else if (!sheetDrag || !sheetDrag->held) {
+            // Resized, it's put where it now belongs.
+            const float want = sheetLeaving ? sheetClosed : sheetRests[sheetAt];
+            if (sheetY.target != want) sheetY.to(want, !sheetY.moving());
+        }
+        const float y = float(sheetY.value);
+        box = {bounds.cx() - width / 2, top + y, width, tallest + (full ? 96 : 0)};
+        // The page dims as far as the sheet has come: as an iPad's, only on the way to its tallest.
+        const int from = sheetRestCount - 1;
+        const float clear = from > 0 ? sheetRests[from - 1] : sheetClosed;
+        const float dim = from > 0 ? sheetRests[from] : sheetRests[0];
+        paint.fill(bounds, 0, rgb(0, .2f * std::clamp((clear - y) / std::max(1.f, clear - dim), 0.f, 1.f)));
+        openness = 1;
+    } else paint.fill(bounds, 0, rgb(0, .2f * openness));
     hit(Action::Close, overlayDemo, 0, bounds, "Dismiss");
-    const float idealWidth = dialog ? 300 : (sheet ? 540 : (demo.panel > 0 && id == "modal-save" ? 620 : 476));
-    const float width = full ? bounds.w : std::min(idealWidth, bounds.w - 20);
-    const float desired = dialog ? 144 : sheet ? (snap ? (demo.panel >= 2 ? bounds.h * .95f : demo.panel == 1 ? 355.0f : 148.f) : 240.f)
-        : id == "modal-scroll" ? 430.f : id == "modal-network" || id == "modal-print" ? 388.f : 316.f;
-    const float height = std::min(desired, bounds.h - 25);
-    Rect box{bounds.cx() - width / 2, sheet ? bounds.h - height * openness - (full ? 0 : 8) :
-               bounds.cy() - height / 2 + (dialog ? 0 : (1 - openness) * 24), width, height};
     if (!sheet) {
+        const float idealWidth = dialog ? 300 : (demo.panel > 0 && id == "modal-save" ? 620 : 476);
+        const float width = std::min(idealWidth, bounds.w - 20);
+        const float desired = dialog ? 144 : id == "modal-scroll" ? 430.f :
+            id == "modal-network" || id == "modal-print" ? 388.f : 316.f;
+        const float height = std::min(desired, bounds.h - 25);
+        box = {bounds.cx() - width / 2, bounds.cy() - height / 2 + (dialog ? 0 : (1 - openness) * 24), width, height};
         const float scale = (dialog ? .92f : .88f) + (dialog ? .08f : .12f) * openness;
         box = box.scaled(scale, scale);
     }
-    paint.glass(box, dialog ? 27 : 28, (inStage ? rgb(0x1c1c1f, .86f) : rgb(0xffffff, .90f)).alpha(.88f * openness),
-                17, 14, .85f, .55f, 1, .37f, 1.16f, openness);
-    paint.outline(box, 28, 1, p.edge.alpha(p.edge.a * openness));
+    const float radius = sheet ? (full ? 28.f : 36.f) : dialog ? 27.f : 28.f;
+    paint.glass(box, radius, (inStage ? rgb(0x1c1c1f, .86f) : rgb(0xffffff, .90f)).alpha(.88f * openness),
+                sheet ? 16 : 17, 14, .85f, .55f, 1, .37f, 1.16f, openness);
+    paint.outline(box, radius, sheet ? .5f : 1, p.edge.alpha(p.edge.a * openness));
     if (sheet) {
+        // Anywhere on the panel drags it; the grabber also steps it through its heights.
+        hit(Action::Option, overlayDemo, 13, box, "Sheet");
         paint.fill({box.cx() - 18, box.y + 7, 36, 4}, 2, p.muted.alpha(.56f));
-        hit(Action::Option, overlayDemo, 12, {box.x, box.y, box.w, 24}, "Drag sheet");
+        hit(Action::Option, overlayDemo, 12, {box.cx() - 30, box.y, 60, 24}, "Drag sheet");
     }
 
     const auto guard = paint.clip(box.inset(10, 8));
@@ -484,6 +544,7 @@ void Showcase::modal(Demo& demo, float openness) {
     if (!dialog && (!sheet || id == "sheet-close")) button({box.x + 17, header.cy() - 14, 28, 28}, "×", Action::Close, overlayDemo, 1);
     const auto body = Rect{box.x + 22, header.bottom() + 9, box.w - 44, box.bottom() - header.bottom() - 65};
     const auto bodyClip = paint.clip(body);
+    sheetBody = sheet && snap ? body : Rect{};
     if (sheet && snap) {
         for (int i = 0; i < 30; ++i) {
             const float y = body.y + 37 * i - previewScroll;

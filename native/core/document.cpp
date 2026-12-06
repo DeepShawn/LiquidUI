@@ -207,10 +207,13 @@ float Showcase::code(const Line* lines, int count, std::string_view source, int 
     const std::string_view label = copied ? "Copied" : "Copy";
     const Rect copy{area.right() - edge - 8 - (width(label, 12) + 20), area.y + edge + 8, width(label, 12) + 20, 27.8f};
     const bool focused = focus && focus->action == Action::Copy && focus->demo == demo && focus->item == copyItem && keyboardFocus;
-    if (area.contains(hoverX, hoverY) || focused) {
-        paint.fill(copy, 7, p.background);
-        paint.outline(copy, 7, 1, p.line);
-        paint.text(label, copy.x + 10, cssBaseline(copy.y + 4, 12, 19.8f), 12, p.muted);
+    auto& shown = copyShown[(static_cast<long long>(demo) << 32) ^ static_cast<unsigned>(copyItem)];
+    shown.to(area.contains(hoverX, hoverY) || focused ? 1 : 0, now, .15, ease, false);
+    moving |= shown.step(now);
+    if (const float alpha = float(shown.value); alpha > 0) {
+        paint.fill(copy, 7, p.background.alpha(p.background.a * alpha));
+        paint.outline(copy, 7, 1, p.line.alpha(p.line.a * alpha));
+        paint.text(label, copy.x + 10, cssBaseline(copy.y + 4, 12, 19.8f), 12, p.muted.alpha(p.muted.a * alpha));
     }
     paint.restore(held);
     hit(Action::Copy, demo, copyItem, copy, "Copy code");
