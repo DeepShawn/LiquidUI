@@ -571,7 +571,10 @@ function slot(render: ReactElement | undefined, props: Record<string, unknown>, 
   }
   const content = present(children) ? children : childrenOf(element);
   if (typeof element.type === "string") return h(element.type, merged, content as never);
-  return h(element.type as Component, merged, { default: () => content });
+  const slots = element.children && typeof element.children === "object" && !Array.isArray(element.children)
+    ? Object.fromEntries(Object.entries(element.children).filter(([, value]) => typeof value === "function"))
+    : {};
+  return h(element.type as Component, merged, { ...slots, default: () => content });
 }
 
 interface Row {

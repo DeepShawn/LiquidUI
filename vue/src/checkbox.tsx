@@ -22,7 +22,7 @@ export const Checkbox = /* @__PURE__ */ forwardRef<CheckboxProps, HTMLInputEleme
   useImperativeHandle(forwardedRef, () => ref.current!);
   const [checked, setChecked] = useControllable(controlled, defaultChecked, onCheckedChange);
   const keep = useKept(ref, controlled, "checked");
-  useFormReset(ref, checked, defaultChecked, setChecked);
+  useFormReset(ref, checked, defaultChecked, controlled === undefined ? setChecked : undefined);
 
   useEffect(() => {
     ref.current!.indeterminate = indeterminate;

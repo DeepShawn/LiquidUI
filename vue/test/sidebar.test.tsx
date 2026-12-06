@@ -95,6 +95,22 @@ test("draws a row as the element it's given", async () => {
   expect(help.className).toContain("lg-sidebar-menu-button");
 });
 
+test("keeps the named slots of a custom row when replacing its label", async () => {
+  const Link = defineComponent({
+    setup(_, { slots }) {
+      return () => h("a", { href: "/help" }, [slots.default?.(), slots.badge?.()]);
+    },
+  });
+  const link = h(Link, null, {
+    default: () => "Original",
+    badge: () => h("span", { "aria-hidden": "true" }, "New"),
+  });
+  await render(<App><SidebarMenuButton render={link}>Help</SidebarMenuButton></App>);
+  const row = screen.getByRole("link", { name: "Help" });
+  expect(row.textContent).toBe("HelpNew");
+  expect(row.classList.contains("lg-sidebar-menu-button")).toBe(true);
+});
+
 test("a link supplied through the render slot can keep the selection on the current row", async () => {
   await render(
     <App defaultValue="inbox">

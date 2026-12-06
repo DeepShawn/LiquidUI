@@ -6,6 +6,7 @@ import {
   useState,
   type ForwardRefExoticComponent,
   type HTMLAttributes,
+  type KeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type RefAttributes,
 } from "react";
@@ -45,7 +46,7 @@ const clamp = (value: number) => Math.min(1, Math.max(0, value));
 export const ContextMenu: ForwardRefExoticComponent<ContextMenuProps & RefAttributes<HTMLDivElement>> = forwardRef<
   HTMLDivElement,
   ContextMenuProps
->(function ContextMenu({ items, "aria-label": label, disabled = false, onOpenChange, className, children, onContextMenu, ...props }, ref) {
+>(function ContextMenu({ items, "aria-label": label, disabled = false, onOpenChange, className, children, onContextMenu, onKeyDown, ...props }, ref) {
   const [phase, setPhase] = useState<Phase>("closed");
   // Counts its openings: each is a card of its own, grown from its own point.
   const [run, setRun] = useState(0);
@@ -154,6 +155,19 @@ export const ContextMenu: ForwardRefExoticComponent<ContextMenuProps & RefAttrib
     };
   }, [disabled]);
 
+  const fromKeyboard = () => {
+    const area = areaRef.current!;
+    const focused = document.activeElement;
+    const box = (focused && area.contains(focused) ? focused : area).getBoundingClientRect();
+    openAt(box.left + Math.min(box.width / 2, 24), box.top + Math.min(box.height / 2, 24), true);
+  };
+  const key = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.target as Node)) return;
+    onKeyDown?.(event);
+    if (disabled || event.defaultPrevented || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
+    event.preventDefault();
+    if (!event.repeat) fromKeyboard();
+  };
   const asked = (event: ReactMouseEvent<HTMLDivElement>) => {
     onContextMenu?.(event);
     if (disabled || event.defaultPrevented) return;
@@ -166,13 +180,8 @@ export const ContextMenu: ForwardRefExoticComponent<ContextMenuProps & RefAttrib
     // the focus, with its first action lit. A Control click is a pointer's, though not its right button.
     const pointer = (event.nativeEvent as Partial<PointerEvent>).pointerType;
     const keys = event.button !== 2 && !event.ctrlKey && pointer !== "mouse" && pointer !== "touch" && pointer !== "pen";
-    if (keys) {
-      const focused = document.activeElement;
-      const box = (focused && areaRef.current!.contains(focused) ? focused : areaRef.current!).getBoundingClientRect();
-      openAt(box.left + Math.min(box.width / 2, 24), box.top + Math.min(box.height / 2, 24), true);
-    } else {
-      openAt(event.clientX, event.clientY);
-    }
+    if (keys) fromKeyboard();
+    else openAt(event.clientX, event.clientY);
   };
 
   useEffect(() => {
@@ -323,7 +332,7 @@ export const ContextMenu: ForwardRefExoticComponent<ContextMenuProps & RefAttrib
   }, [phase]);
 
   return (
-    <div {...props} ref={areaRef} className={cx("lg-context-menu", className)} onContextMenu={asked}>
+    <div {...props} ref={areaRef} className={cx("lg-context-menu", className)} onContextMenu={asked} onKeyDown={key}>
       {children}
       {mounted &&
         // Out of whatever the area is in, which could cut it off or be all its glass sees behind it,

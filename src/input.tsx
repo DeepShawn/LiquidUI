@@ -11,6 +11,7 @@ import {
 import { useControllable } from "./internal/controllable";
 import { cx } from "./internal/cx";
 import { useRefraction } from "./internal/refraction";
+import { useFormReset } from "./internal/use-form-reset";
 
 export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "defaultValue" | "onChange" | "size"> {
   value?: string;
@@ -36,6 +37,7 @@ export const Input: ForwardRefExoticComponent<InputProps & RefAttributes<HTMLInp
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useControllable(valueProp, defaultValue, onValueChange);
+  useFormReset(inputRef, value, defaultValue, valueProp === undefined ? setValue : undefined);
   const pressed = useRef(false);
   useImperativeHandle(forwardedRef, () => inputRef.current!);
   useRefraction(rootRef);

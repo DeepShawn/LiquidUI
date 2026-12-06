@@ -26,6 +26,7 @@ import {
   Text,
   h,
   inject,
+  normalizeStyle,
   onBeforeUnmount,
   onMounted,
   onUpdated,
@@ -42,6 +43,7 @@ import {
   type VNode,
   type VNodeChild,
 } from "vue";
+import { afterFormReset, restoreFieldValue, type Field } from "../../../src/internal/form";
 
 export interface RefObject<T> {
   current: T;
@@ -407,17 +409,6 @@ export interface Spec {
   models?: Readonly<Record<string, string>>;
 }
 
-function parseStyle(text: string): CSSProperties {
-  const out: CSSProperties = {};
-  for (const declaration of text.split(";")) {
-    const colon = declaration.indexOf(":");
-    if (colon < 0) continue;
-    const key = declaration.slice(0, colon).trim();
-    if (key) out[key.startsWith("--") ? key : camel(key)] = declaration.slice(colon + 1).trim();
-  }
-  return out;
-}
-
 const camel = (name: string) => name.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
 
 /**
@@ -487,8 +478,7 @@ export function forwardRef<P = Props, E = Element>(
           for (const [key, value] of Object.entries(context.attrs)) props[key.includes("-") && !key.startsWith("data-") && !key.startsWith("aria-") ? camel(key) : key] = value;
           for (const [key, value] of Object.entries(rawProps)) if (value !== undefined) props[key] = value;
           // A template's `style="…"` comes as text; the controls spread it into an object.
-          if (typeof props.style === "string") props.style = parseStyle(props.style);
-          else if (Array.isArray(props.style)) props.style = Object.assign({}, ...props.style.map((part: unknown) => (typeof part === "string" ? parseStyle(part) : part)));
+          if (typeof props.style === "string" || Array.isArray(props.style)) props.style = normalizeStyle([props.style]);
           // A number for a length, as React takes it.
           if (props.style && typeof props.style === "object") props.style = px(props.style as CSSProperties);
           if ("class" in props) {
@@ -536,38 +526,24 @@ export function px(style: CSSProperties | undefined): CSSProperties | undefined 
 }
 
 /** Reconcile a field's Vue state after the browser has processed form.reset(). */
-export function useFormReset<T>(
-  field: RefObject<HTMLInputElement | HTMLSelectElement | null>,
+export function useFormReset<T extends string | number | boolean>(
+  field: RefObject<Field | null>,
   value: T,
   initial: T,
-  setValue: (next: T) => void,
+  setValue?: (next: T) => void,
 ): void {
   const latest = useRef({ value, initial, setValue });
   latest.current = { value, initial, setValue };
   useEffect(() => {
     const element = field.current;
-    const form = element?.form;
-    if (!form) return;
-    let timer = 0;
-    const reset = (event: Event) => {
-      clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        if (event.defaultPrevented) return;
-        const { value, initial, setValue } = latest.current;
-        if (!Object.is(value, initial)) setValue(initial);
-        void nextTick(() => {
-          if (field.current !== element) return;
-          const value = latest.current.value;
-          if (typeof value === "boolean" && element instanceof HTMLInputElement) element.checked = value;
-          else element.value = String(value ?? "");
-        });
+    if (!element) return;
+    return afterFormReset(element.ownerDocument, () => element.form, () => {
+      const { value, initial, setValue } = latest.current;
+      if (setValue && !Object.is(value, initial)) setValue(initial);
+      void nextTick(() => {
+        if (field.current === element) restoreFieldValue(element, latest.current.value);
       });
-    };
-    form.addEventListener("reset", reset);
-    return () => {
-      clearTimeout(timer);
-      form.removeEventListener("reset", reset);
-    };
+    });
   }, [field]);
 }
 

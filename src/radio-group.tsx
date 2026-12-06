@@ -1,6 +1,9 @@
 import {
   forwardRef,
+  useEffect,
+  useImperativeHandle,
   useId,
+  useRef,
   type ForwardRefExoticComponent,
   type HTMLAttributes,
   type ReactNode,
@@ -9,6 +12,7 @@ import {
 
 import { useControllable } from "./internal/controllable";
 import { cx } from "./internal/cx";
+import { afterFormReset } from "./internal/form";
 
 export interface RadioGroupItem {
   value: string;
@@ -38,10 +42,24 @@ export const RadioGroup: ForwardRefExoticComponent<RadioGroupProps & RefAttribut
   ref,
 ) {
   const own = useId();
-  const [value, setValue] = useControllable<string | null, string>(controlled, defaultValue, onValueChange);
+  const root = useRef<HTMLDivElement>(null);
+  useImperativeHandle(ref, () => root.current!, []);
+  const [value, setValue] = useControllable(controlled, defaultValue, next => {
+    if (next !== null) onValueChange?.(next);
+  });
+  const latest = useRef({ value, defaultValue, controlled, setValue });
+  latest.current = { value, defaultValue, controlled, setValue };
+  useEffect(() => {
+    const group = root.current!;
+    return afterFormReset(group.ownerDocument, () => group.querySelector<HTMLInputElement>("input[type=radio]")?.form, () => {
+      const { value, defaultValue, controlled, setValue } = latest.current;
+      for (const input of group.querySelectorAll<HTMLInputElement>("input[type=radio]")) input.checked = input.value === value;
+      if (controlled === undefined && value !== defaultValue) setValue(defaultValue);
+    });
+  }, []);
 
   return (
-    <div ref={ref} role="radiogroup" aria-orientation={orientation} className={cx("lg-radio-group", className)} data-orientation={orientation} {...props}>
+    <div ref={root} role="radiogroup" aria-orientation={orientation} className={cx("lg-radio-group", className)} data-orientation={orientation} {...props}>
       {items.map((item) => (
         <label key={item.value} className="lg-radio" data-disabled={disabled || item.disabled ? "" : undefined}>
           <input

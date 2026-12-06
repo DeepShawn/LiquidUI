@@ -1,6 +1,5 @@
 import {
   forwardRef,
-  useEffect,
   useImperativeHandle,
   useRef,
   type CSSProperties,
@@ -12,6 +11,7 @@ import {
 import { useControllable } from "./internal/controllable";
 import { cx } from "./internal/cx";
 import { useRefraction } from "./internal/refraction";
+import { useFormReset } from "./internal/use-form-reset";
 
 export interface SelectItem {
   value: string;
@@ -45,24 +45,7 @@ export const Select: ForwardRefExoticComponent<SelectProps & RefAttributes<HTMLS
   const initial = defaultValue ?? items[0]?.value ?? "";
   const [value, setValue] = useControllable(controlled, initial, onValueChange);
 
-  // A form's reset puts the browser's select back to its first option without
-  // a word: it's put back to what it started as, and says so.
-  const latest = useRef({ value, initial, setValue });
-  latest.current = { value, initial, setValue };
-  useEffect(() => {
-    const select = selectRef.current!;
-    const form = select.form;
-    if (!form) return;
-    const reset = () =>
-      // Once the form has reset it.
-      setTimeout(() => {
-        const { value, initial, setValue } = latest.current;
-        if (value !== initial) setValue(initial);
-        select.value = initial;
-      });
-    form.addEventListener("reset", reset);
-    return () => form.removeEventListener("reset", reset);
-  }, []);
+  useFormReset(selectRef, value, initial, setValue);
 
   return (
     <span ref={rootRef} className={cx("lg-glass lg-select", className)} style={style} data-disabled={props.disabled ? "" : undefined} data-size={size}>
